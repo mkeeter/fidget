@@ -89,6 +89,22 @@ impl<T> ShapeColor<T> {
             ShapeColor::Hsl { h, s, l } => [h, s, l],
         }
     }
+
+    /// Maps a function over the three channels (by reference)
+    pub fn map<R, F: Fn(&T) -> R>(&self, f: F) -> ShapeColor<R> {
+        match self {
+            ShapeColor::Rgb { r, g, b } => ShapeColor::Rgb {
+                r: f(r),
+                g: f(g),
+                b: f(b),
+            },
+            ShapeColor::Hsl { h, s, l } => ShapeColor::Hsl {
+                h: f(h),
+                s: f(s),
+                l: f(l),
+            },
+        }
+    }
 }
 
 impl RenderColor {
