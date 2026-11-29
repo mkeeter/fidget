@@ -28,6 +28,7 @@ In this release, I rewrote the whole GPU API again!  Sorry!
   size for debugging.
 - Fix a significant bug in how simplification traces are populated in the x86
   JIT (only the first item was being changed); thanks to @fpfcmsr for the fix!
+- Add `ShapeColor::map` to map a function across all three channels
 
 ## `fidget-wgpu` changes
 The overarching theme here is a single `trait Context`, which is used for all of
