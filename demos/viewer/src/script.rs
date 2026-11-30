@@ -152,9 +152,8 @@ mod test {
             )
             .unwrap();
         assert_eq!(out.shapes.len(), 1);
-        let mut ctx = Context::new();
-        let sum = ctx.import(&out.shapes[0].tree);
-        assert_eq!(ctx.eval_xyz(sum, 1.0, 3.0, 0.0).unwrap(), -2.0);
+        let sum = &out.shapes[0].tree;
+        assert_eq!(sum.eval_xyz(1.0, 3.0, 0.0).unwrap(), -2.0);
     }
 
     #[test]
