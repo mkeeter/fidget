@@ -37,11 +37,6 @@ where
     V: Eq + std::hash::Hash + Clone,
     I: Eq + std::hash::Hash + Copy + Index,
 {
-    pub fn clear(&mut self) {
-        self.data.clear();
-        self.map.clear();
-    }
-
     pub fn len(&self) -> usize {
         self.data.len()
     }
@@ -130,12 +125,6 @@ impl<V, I> From<Vec<V>> for IndexVec<V, I> {
             data,
             _phantom: std::marker::PhantomData,
         }
-    }
-}
-
-impl<V, I> IndexVec<V, I> {
-    pub fn len(&self) -> usize {
-        self.data.len()
     }
 }
 

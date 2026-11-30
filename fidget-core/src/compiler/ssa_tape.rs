@@ -2,8 +2,7 @@
 use crate::{
     Context,
     compiler::SsaOp,
-    context::Tree,
-    context::{BadNode, BinaryOpcode, Node, Op, UnaryOpcode},
+    context::{BinaryOpcode, Node, Op, Tree, UnaryOpcode},
     var::VarMap,
 };
 use serde::{Deserialize, Serialize};
@@ -37,10 +36,7 @@ impl SsaTape {
     ///
     /// This should always succeed unless the `root` is from a different
     /// `Context`, in which case [`BadNode`] will be returned.
-    pub fn new(
-        ctx: &Context,
-        roots: &[Node],
-    ) -> Result<(Self, VarMap), BadNode> {
+    pub fn new<'id>(ctx: &Context<'id>, roots: &[Node<'id>]) -> (Self, VarMap) {
         let mut mapping = HashMap::new();
         let mut parent_count: HashMap<Node, usize> = HashMap::new();
         let mut slot_count = 0;
@@ -60,7 +56,7 @@ impl SsaTape {
             if !seen.insert(node) {
                 continue;
             }
-            let op = ctx.get_op(node).ok_or(BadNode)?;
+            let op = ctx.get_op(node);
             let prev = match op {
                 Op::Const(c) => mapping.insert(node, Slot::Immediate(c.0)),
                 _ => {
@@ -104,7 +100,7 @@ impl SsaTape {
                 continue;
             }
 
-            let op = ctx.get_op(node).unwrap();
+            let op = ctx.get_op(node);
             for child in op.iter_children() {
                 todo.push(child);
                 *parent_count.get_mut(&child).unwrap() -= 1;
@@ -251,24 +247,22 @@ impl SsaTape {
             tape.push(op);
         }
 
-        Ok((
+        (
             SsaTape {
                 tape,
                 choice_count,
                 output_count: roots.len(),
             },
             vars,
-        ))
+        )
     }
 
     /// Builds a new tape from a [`Tree`]
     pub fn from_tree(t: &Tree) -> (Self, VarMap) {
-        let mut ctx = Context::new();
-        let root = ctx.import(t);
-        match Self::new(&ctx, &[root]) {
-            Ok(v) => v,
-            Err(BadNode) => unreachable!(), // not possible with Tree
-        }
+        Context::with_ctx(|mut ctx| {
+            let root = ctx.import(t);
+            Self::new(&ctx, &[root])
+        })
     }
 
     /// Checks whether the tape is empty

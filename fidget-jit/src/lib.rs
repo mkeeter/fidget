@@ -26,7 +26,7 @@
 use crate::mmap::{Mmap, MmapWriter};
 use fidget_core::{
     compiler::RegOp,
-    context::{BadNode, Context, Node},
+    context::{Context, Node},
     eval::{
         BulkEvalError, BulkEvaluator, BulkOutput, Function, MathFunction, Tape,
         TracingEvalError, TracingEvaluator,
@@ -1024,8 +1024,8 @@ impl RenderHints for JitFunction {
 }
 
 impl MathFunction for JitFunction {
-    fn new(ctx: &Context, nodes: &[Node]) -> Result<Self, BadNode> {
-        GenericVmFunction::new(ctx, nodes).map(JitFunction)
+    fn new<'id>(ctx: &Context<'id>, nodes: &[Node<'id>]) -> Self {
+        JitFunction(GenericVmFunction::new(ctx, nodes))
     }
 }
 

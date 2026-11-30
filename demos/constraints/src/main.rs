@@ -83,8 +83,8 @@ impl ConstraintsApp {
         ];
 
         let constraints = constraints
-            .into_iter()
-            .map(|eqn| fidget::vm::VmFunction::from_tree(&eqn))
+            .iter()
+            .map(fidget::vm::VmFunction::from_tree)
             .collect::<Vec<_>>();
 
         Self {

@@ -33,7 +33,24 @@ use std::sync::Arc;
 use nalgebra::Matrix4;
 use ordered_float::OrderedFloat;
 
-define_index!(Node, "An index in the `Context::ops` map");
+define_index!(NodeId, "An index in the `Context::ops` map");
+
+/// Handle to a node within a particular [`Context`]
+///
+/// The `'id` lifetime is used so that nodes cannot be used with contexts other
+/// than the one which created them.
+#[derive(Copy, Clone, Default, Debug, Eq, PartialEq, Hash, Ord, PartialOrd)]
+pub struct Node<'id> {
+    id: NodeId,
+    _brand: Brand<'id>,
+}
+
+impl<'id> Node<'id> {
+    /// Returns the inner `usize`
+    fn get(&self) -> usize {
+        self.id.get()
+    }
+}
 
 /// A `Context` holds a set of deduplicated constants, variables, and
 /// operations.
@@ -46,29 +63,21 @@ define_index!(Node, "An index in the `Context::ops` map");
 /// handles into an internal map.  Inside the context, operations are
 /// represented with the [`Op`] type.
 #[derive(Debug, Default)]
-pub struct Context {
-    ops: IndexMap<Op, Node>,
+pub struct Context<'id> {
+    ops: IndexMap<Op<'id>, NodeId>,
+    _brand: Brand<'id>,
 }
 
-impl Context {
-    /// Build a new empty context
-    pub fn new() -> Self {
-        Self::default()
-    }
+/// Phantom data that's invariant in `'id`
+type Brand<'id> = std::marker::PhantomData<fn(&'id ()) -> &'id ()>;
 
-    /// Clears the context
-    ///
-    /// All [`Node`] handles from this context are invalidated.
-    ///
-    /// ```
-    /// # use fidget_core::context::Context;
-    /// let mut ctx = Context::new();
-    /// let x = ctx.x();
-    /// ctx.clear();
-    /// assert!(ctx.eval_xyz(x, 1.0, 0.0, 0.0).is_err());
-    /// ```
-    pub fn clear(&mut self) {
-        self.ops.clear();
+impl<'id> Context<'id> {
+    /// Entry point to do work within a context
+    pub fn with_ctx<R>(f: impl for<'a> FnOnce(Context<'a>) -> R) -> R {
+        f(Self {
+            ops: IndexMap::default(),
+            _brand: std::marker::PhantomData,
+        })
     }
 
     /// Returns the number of [`Op`] nodes in the context
@@ -92,32 +101,23 @@ impl Context {
         self.ops.is_empty()
     }
 
-    /// Checks whether the given [`Node`] is valid in this context
-    fn check_node(&self, node: Node) -> Result<(), BadNode> {
-        self.get_op(node).ok_or(BadNode).map(|_| ())
-    }
-
     /// Looks up the constant associated with the given node.
     ///
-    /// If the node is invalid for this tree, returns an error; if the node is
-    /// not a constant, returns `Ok(None)`.
-    pub fn get_const(&self, n: Node) -> Result<f32, ConstError> {
+    /// If the node is not a constant, returns `None`.
+    pub fn get_const(&self, n: Node<'id>) -> Option<f32> {
         match self.get_op(n) {
-            Some(Op::Const(c)) => Ok(c.0),
-            Some(_) => Err(ConstError::NotAConst),
-            None => Err(ConstError::BadNode(BadNode)),
+            Op::Const(c) => Some(c.0),
+            _ => None,
         }
     }
 
     /// Looks up the [`Var`] associated with the given node.
     ///
-    /// If the node is invalid for this tree or not an `Op::Input`, returns an
-    /// error.
-    pub fn get_var(&self, n: Node) -> Result<Var, VarError> {
+    /// If the node is not associated with a [`Var`], returns `None`
+    pub fn get_var(&self, n: Node<'id>) -> Option<Var> {
         match self.get_op(n) {
-            Some(Op::Input(v)) => Ok(*v),
-            Some(..) => Err(VarError::NotAVar(NotAVar)),
-            None => Err(VarError::BadNode(BadNode)),
+            Op::Input(v) => Some(*v),
+            _ => None,
         }
     }
 
@@ -131,17 +131,17 @@ impl Context {
     /// let v = ctx.eval_xyz(x, 1.0, 0.0, 0.0).unwrap();
     /// assert_eq!(v, 1.0);
     /// ```
-    pub fn x(&mut self) -> Node {
+    pub fn x(&mut self) -> Node<'id> {
         self.var(Var::X)
     }
 
     /// Constructs or finds a [`Var::Y`] node
-    pub fn y(&mut self) -> Node {
+    pub fn y(&mut self) -> Node<'id> {
         self.var(Var::Y)
     }
 
     /// Constructs or finds a [`Var::Z`] node
-    pub fn z(&mut self) -> Node {
+    pub fn z(&mut self) -> Node<'id> {
         self.var(Var::Z)
     }
 
@@ -162,12 +162,15 @@ impl Context {
     /// assert_eq!(ctx.eval(v1, &vars).unwrap(), 3.0);
     /// assert!(ctx.eval(v2, &vars).is_err()); // v2 isn't in the map
     /// ```
-    pub fn var(&mut self, v: Var) -> Node {
-        self.ops.insert(Op::Input(v))
+    pub fn var(&mut self, v: Var) -> Node<'id> {
+        Node {
+            id: self.ops.insert(Op::Input(v)),
+            _brand: std::marker::PhantomData,
+        }
     }
 
     /// Returns a 3-element array of `X`, `Y`, `Z` nodes
-    pub fn axes(&mut self) -> [Node; 3] {
+    pub fn axes(&mut self) -> [Node<'id>; 3] {
         [self.x(), self.y(), self.z()]
     }
 
@@ -177,49 +180,59 @@ impl Context {
     /// let v = ctx.constant(3.0);
     /// assert_eq!(ctx.eval_xyz(v, 0.0, 0.0, 0.0).unwrap(), 3.0);
     /// ```
-    pub fn constant(&mut self, f: f32) -> Node {
-        self.ops.insert(Op::Const(OrderedFloat(f)))
+    pub fn constant(&mut self, f: f32) -> Node<'id> {
+        Node {
+            id: self.ops.insert(Op::Const(OrderedFloat(f))),
+            _brand: std::marker::PhantomData,
+        }
     }
 
     ////////////////////////////////////////////////////////////////////////////
     // Helper functions to create nodes with constant folding
     /// Find or create a [Node] for the given unary operation, with constant
     /// folding.
-    fn op_unary(&mut self, a: Node, op: UnaryOpcode) -> Result<Node, BadNode> {
-        let op_a = *self.get_op(a).ok_or(BadNode)?;
+    fn op_unary(&mut self, a: Node<'id>, op: UnaryOpcode) -> Node<'id> {
+        let op_a = *self.get_op(a);
         let out = if let Op::Const(a) = op_a {
             self.constant(op.eval(a.0))
         } else {
-            self.ops.insert(Op::Unary(op, a))
+            Node {
+                id: self.ops.insert(Op::Unary(op, a)),
+                _brand: std::marker::PhantomData,
+            }
         };
-        Ok(out)
+        out
     }
+
     /// Find or create a [Node] for the given binary operation, with constant
     /// folding.
     fn op_binary(
         &mut self,
-        a: Node,
-        b: Node,
+        a: Node<'id>,
+        b: Node<'id>,
         op: BinaryOpcode,
-    ) -> Result<Node, BadNode> {
-        let op_a = *self.get_op(a).ok_or(BadNode)?;
-        let op_b = *self.get_op(b).ok_or(BadNode)?;
+    ) -> Node<'id> {
+        let op_a = *self.get_op(a);
+        let op_b = *self.get_op(b);
         let out = if let (Op::Const(a), Op::Const(b)) = (op_a, op_b) {
             self.constant(op.eval(a.0, b.0))
         } else {
-            self.ops.insert(Op::Binary(op, a, b))
+            Node {
+                id: self.ops.insert(Op::Binary(op, a, b)),
+                _brand: std::marker::PhantomData,
+            }
         };
-        Ok(out)
+        out
     }
 
     /// Find or create a [Node] for the given commutative operation, with
     /// constant folding; deduplication is encouraged by sorting `a` and `b`.
     fn op_binary_commutative(
         &mut self,
-        a: Node,
-        b: Node,
+        a: Node<'id>,
+        b: Node<'id>,
         op: BinaryOpcode,
-    ) -> Result<Node, BadNode> {
+    ) -> Node<'id> {
         self.op_binary(a.min(b), a.max(b), op)
     }
 
@@ -231,20 +244,20 @@ impl Context {
     /// let v = ctx.eval_xyz(op, 1.0, 0.0, 0.0).unwrap();
     /// assert_eq!(v, 2.0);
     /// ```
-    pub fn add<A: IntoNode, B: IntoNode>(
+    pub fn add<A: IntoNode<'id>, B: IntoNode<'id>>(
         &mut self,
         a: A,
         b: B,
-    ) -> Result<Node, BadNode> {
-        let a: Node = a.into_node(self)?;
-        let b: Node = b.into_node(self)?;
+    ) -> Node<'id> {
+        let a: Node = a.into_node(self);
+        let b: Node = b.into_node(self);
         if a == b {
             let two = self.constant(2.0);
             self.mul(a, two)
         } else {
             match (self.get_const(a), self.get_const(b)) {
-                (Ok(0.0), _) => Ok(b),
-                (_, Ok(0.0)) => Ok(a),
+                (Some(0.0), _) => b,
+                (_, Some(0.0)) => a,
                 _ => self.op_binary_commutative(a, b, BinaryOpcode::Add),
             }
         }
@@ -258,21 +271,21 @@ impl Context {
     /// let v = ctx.eval_xyz(op, 2.0, 0.0, 0.0).unwrap();
     /// assert_eq!(v, 10.0);
     /// ```
-    pub fn mul<A: IntoNode, B: IntoNode>(
+    pub fn mul<A: IntoNode<'id>, B: IntoNode<'id>>(
         &mut self,
         a: A,
         b: B,
-    ) -> Result<Node, BadNode> {
-        let a = a.into_node(self)?;
-        let b = b.into_node(self)?;
+    ) -> Node<'id> {
+        let a = a.into_node(self);
+        let b = b.into_node(self);
         if a == b {
             self.square(a)
         } else {
             match (self.get_const(a), self.get_const(b)) {
-                (Ok(1.0), _) => Ok(b),
-                (_, Ok(1.0)) => Ok(a),
-                (Ok(0.0), _) => Ok(a),
-                (_, Ok(0.0)) => Ok(b),
+                (Some(1.0), _) => b,
+                (_, Some(1.0)) => a,
+                (Some(0.0), _) => a,
+                (_, Some(0.0)) => b,
                 _ => self.op_binary_commutative(a, b, BinaryOpcode::Mul),
             }
         }
@@ -286,15 +299,15 @@ impl Context {
     /// let v = ctx.eval_xyz(op, 2.0, 0.0, 0.0).unwrap();
     /// assert_eq!(v, 2.0);
     /// ```
-    pub fn min<A: IntoNode, B: IntoNode>(
+    pub fn min<A: IntoNode<'id>, B: IntoNode<'id>>(
         &mut self,
         a: A,
         b: B,
-    ) -> Result<Node, BadNode> {
-        let a = a.into_node(self)?;
-        let b = b.into_node(self)?;
+    ) -> Node<'id> {
+        let a = a.into_node(self);
+        let b = b.into_node(self);
         if a == b {
-            Ok(a)
+            a
         } else {
             self.op_binary_commutative(a, b, BinaryOpcode::Min)
         }
@@ -307,15 +320,15 @@ impl Context {
     /// let v = ctx.eval_xyz(op, 2.0, 0.0, 0.0).unwrap();
     /// assert_eq!(v, 5.0);
     /// ```
-    pub fn max<A: IntoNode, B: IntoNode>(
+    pub fn max<A: IntoNode<'id>, B: IntoNode<'id>>(
         &mut self,
         a: A,
         b: B,
-    ) -> Result<Node, BadNode> {
-        let a = a.into_node(self)?;
-        let b = b.into_node(self)?;
+    ) -> Node<'id> {
+        let a = a.into_node(self);
+        let b = b.into_node(self);
         if a == b {
-            Ok(a)
+            a
         } else {
             self.op_binary_commutative(a, b, BinaryOpcode::Max)
         }
@@ -341,17 +354,17 @@ impl Context {
     /// let v = ctx.eval_xyz(op, 1.0, 2.0, 0.0).unwrap();
     /// assert_eq!(v, 2.0);
     /// ```
-    pub fn and<A: IntoNode, B: IntoNode>(
+    pub fn and<A: IntoNode<'id>, B: IntoNode<'id>>(
         &mut self,
         a: A,
         b: B,
-    ) -> Result<Node, BadNode> {
-        let a = a.into_node(self)?;
-        let b = b.into_node(self)?;
+    ) -> Node<'id> {
+        let a = a.into_node(self);
+        let b = b.into_node(self);
 
-        let op_a = *self.get_op(a).ok_or(BadNode)?;
+        let op_a = *self.get_op(a);
         if let Op::Const(v) = op_a {
-            if v.0 == 0.0 { Ok(a) } else { Ok(b) }
+            if v.0 == 0.0 { a } else { b }
         } else {
             self.op_binary(a, b, BinaryOpcode::And)
         }
@@ -375,26 +388,26 @@ impl Context {
     /// let v = ctx.eval_xyz(op, 0.0, 3.0, 0.0).unwrap();
     /// assert_eq!(v, 3.0);
     /// ```
-    pub fn or<A: IntoNode, B: IntoNode>(
+    pub fn or<A: IntoNode<'id>, B: IntoNode<'id>>(
         &mut self,
         a: A,
         b: B,
-    ) -> Result<Node, BadNode> {
-        let a = a.into_node(self)?;
-        let b = b.into_node(self)?;
+    ) -> Node<'id> {
+        let a = a.into_node(self);
+        let b = b.into_node(self);
 
-        let op_a = *self.get_op(a).ok_or(BadNode)?;
-        let op_b = *self.get_op(b).ok_or(BadNode)?;
+        let op_a = *self.get_op(a);
+        let op_b = *self.get_op(b);
         if let Op::Const(v) = op_a {
             if v.0 != 0.0 {
-                return Ok(a);
+                return a;
             } else {
-                return Ok(b);
+                return b;
             }
         } else if let Op::Const(v) = op_b
             && v.0 == 0.0
         {
-            return Ok(a);
+            return a;
         }
         self.op_binary(a, b, BinaryOpcode::Or)
     }
@@ -402,8 +415,8 @@ impl Context {
     /// Builds a logical negation node
     ///
     /// The output is 1 if the argument is 0, and 0 otherwise.
-    pub fn not<A: IntoNode>(&mut self, a: A) -> Result<Node, BadNode> {
-        let a = a.into_node(self)?;
+    pub fn not<A: IntoNode<'id>>(&mut self, a: A) -> Node<'id> {
+        let a = a.into_node(self);
         self.op_unary(a, UnaryOpcode::Not)
     }
 
@@ -415,8 +428,8 @@ impl Context {
     /// let v = ctx.eval_xyz(op, 2.0, 0.0, 0.0).unwrap();
     /// assert_eq!(v, -2.0);
     /// ```
-    pub fn neg<A: IntoNode>(&mut self, a: A) -> Result<Node, BadNode> {
-        let a = a.into_node(self)?;
+    pub fn neg<A: IntoNode<'id>>(&mut self, a: A) -> Node<'id> {
+        let a = a.into_node(self);
         self.op_unary(a, UnaryOpcode::Neg)
     }
 
@@ -428,8 +441,8 @@ impl Context {
     /// let v = ctx.eval_xyz(op, 2.0, 0.0, 0.0).unwrap();
     /// assert_eq!(v, 0.5);
     /// ```
-    pub fn recip<A: IntoNode>(&mut self, a: A) -> Result<Node, BadNode> {
-        let a = a.into_node(self)?;
+    pub fn recip<A: IntoNode<'id>>(&mut self, a: A) -> Node<'id> {
+        let a = a.into_node(self);
         self.op_unary(a, UnaryOpcode::Recip)
     }
 
@@ -443,8 +456,8 @@ impl Context {
     /// let v = ctx.eval_xyz(op, -2.0, 0.0, 0.0).unwrap();
     /// assert_eq!(v, 2.0);
     /// ```
-    pub fn abs<A: IntoNode>(&mut self, a: A) -> Result<Node, BadNode> {
-        let a = a.into_node(self)?;
+    pub fn abs<A: IntoNode<'id>>(&mut self, a: A) -> Node<'id> {
+        let a = a.into_node(self);
         self.op_unary(a, UnaryOpcode::Abs)
     }
 
@@ -456,8 +469,8 @@ impl Context {
     /// let v = ctx.eval_xyz(op, 4.0, 0.0, 0.0).unwrap();
     /// assert_eq!(v, 2.0);
     /// ```
-    pub fn sqrt<A: IntoNode>(&mut self, a: A) -> Result<Node, BadNode> {
-        let a = a.into_node(self)?;
+    pub fn sqrt<A: IntoNode<'id>>(&mut self, a: A) -> Node<'id> {
+        let a = a.into_node(self);
         self.op_unary(a, UnaryOpcode::Sqrt)
     }
 
@@ -469,50 +482,50 @@ impl Context {
     /// let v = ctx.eval_xyz(op, std::f32::consts::PI / 2.0, 0.0, 0.0).unwrap();
     /// assert_eq!(v, 1.0);
     /// ```
-    pub fn sin<A: IntoNode>(&mut self, a: A) -> Result<Node, BadNode> {
-        let a = a.into_node(self)?;
+    pub fn sin<A: IntoNode<'id>>(&mut self, a: A) -> Node<'id> {
+        let a = a.into_node(self);
         self.op_unary(a, UnaryOpcode::Sin)
     }
 
     /// Builds a node which calculates the cosine of its input (in radians)
-    pub fn cos<A: IntoNode>(&mut self, a: A) -> Result<Node, BadNode> {
-        let a = a.into_node(self)?;
+    pub fn cos<A: IntoNode<'id>>(&mut self, a: A) -> Node<'id> {
+        let a = a.into_node(self);
         self.op_unary(a, UnaryOpcode::Cos)
     }
 
     /// Builds a node which calculates the tangent of its input (in radians)
-    pub fn tan<A: IntoNode>(&mut self, a: A) -> Result<Node, BadNode> {
-        let a = a.into_node(self)?;
+    pub fn tan<A: IntoNode<'id>>(&mut self, a: A) -> Node<'id> {
+        let a = a.into_node(self);
         self.op_unary(a, UnaryOpcode::Tan)
     }
 
     /// Builds a node which calculates the arcsine of its input (in radians)
-    pub fn asin<A: IntoNode>(&mut self, a: A) -> Result<Node, BadNode> {
-        let a = a.into_node(self)?;
+    pub fn asin<A: IntoNode<'id>>(&mut self, a: A) -> Node<'id> {
+        let a = a.into_node(self);
         self.op_unary(a, UnaryOpcode::Asin)
     }
 
     /// Builds a node which calculates the arccosine of its input (in radians)
-    pub fn acos<A: IntoNode>(&mut self, a: A) -> Result<Node, BadNode> {
-        let a = a.into_node(self)?;
+    pub fn acos<A: IntoNode<'id>>(&mut self, a: A) -> Node<'id> {
+        let a = a.into_node(self);
         self.op_unary(a, UnaryOpcode::Acos)
     }
 
     /// Builds a node which calculates the arctangent of its input (in radians)
-    pub fn atan<A: IntoNode>(&mut self, a: A) -> Result<Node, BadNode> {
-        let a = a.into_node(self)?;
+    pub fn atan<A: IntoNode<'id>>(&mut self, a: A) -> Node<'id> {
+        let a = a.into_node(self);
         self.op_unary(a, UnaryOpcode::Atan)
     }
 
     /// Builds a node which calculates the exponent of its input
-    pub fn exp<A: IntoNode>(&mut self, a: A) -> Result<Node, BadNode> {
-        let a = a.into_node(self)?;
+    pub fn exp<A: IntoNode<'id>>(&mut self, a: A) -> Node<'id> {
+        let a = a.into_node(self);
         self.op_unary(a, UnaryOpcode::Exp)
     }
 
     /// Builds a node which calculates the natural log of its input
-    pub fn ln<A: IntoNode>(&mut self, a: A) -> Result<Node, BadNode> {
-        let a = a.into_node(self)?;
+    pub fn ln<A: IntoNode<'id>>(&mut self, a: A) -> Node<'id> {
+        let a = a.into_node(self);
         self.op_unary(a, UnaryOpcode::Ln)
     }
 
@@ -526,8 +539,8 @@ impl Context {
     /// let v = ctx.eval_xyz(op, 2.0, 0.0, 0.0).unwrap();
     /// assert_eq!(v, 4.0);
     /// ```
-    pub fn square<A: IntoNode>(&mut self, a: A) -> Result<Node, BadNode> {
-        let a = a.into_node(self)?;
+    pub fn square<A: IntoNode<'id>>(&mut self, a: A) -> Node<'id> {
+        let a = a.into_node(self);
         self.op_unary(a, UnaryOpcode::Square)
     }
 
@@ -539,8 +552,8 @@ impl Context {
     /// let v = ctx.eval_xyz(op, 1.2, 0.0, 0.0).unwrap();
     /// assert_eq!(v, 1.0);
     /// ```
-    pub fn floor<A: IntoNode>(&mut self, a: A) -> Result<Node, BadNode> {
-        let a = a.into_node(self)?;
+    pub fn floor<A: IntoNode<'id>>(&mut self, a: A) -> Node<'id> {
+        let a = a.into_node(self);
         self.op_unary(a, UnaryOpcode::Floor)
     }
 
@@ -552,8 +565,8 @@ impl Context {
     /// let v = ctx.eval_xyz(op, 1.2, 0.0, 0.0).unwrap();
     /// assert_eq!(v, 2.0);
     /// ```
-    pub fn ceil<A: IntoNode>(&mut self, a: A) -> Result<Node, BadNode> {
-        let a = a.into_node(self)?;
+    pub fn ceil<A: IntoNode<'id>>(&mut self, a: A) -> Node<'id> {
+        let a = a.into_node(self);
         self.op_unary(a, UnaryOpcode::Ceil)
     }
 
@@ -569,8 +582,8 @@ impl Context {
     /// let v = ctx.eval_xyz(op, 1.5, 0.0, 0.0).unwrap();
     /// assert_eq!(v, 2.0); // rounds away from 0.0 if ambiguous
     /// ```
-    pub fn round<A: IntoNode>(&mut self, a: A) -> Result<Node, BadNode> {
-        let a = a.into_node(self)?;
+    pub fn round<A: IntoNode<'id>>(&mut self, a: A) -> Node<'id> {
+        let a = a.into_node(self);
         self.op_unary(a, UnaryOpcode::Round)
     }
 
@@ -583,17 +596,17 @@ impl Context {
     /// let v = ctx.eval_xyz(op, 3.0, 2.0, 0.0).unwrap();
     /// assert_eq!(v, 1.0);
     /// ```
-    pub fn sub<A: IntoNode, B: IntoNode>(
+    pub fn sub<A: IntoNode<'id>, B: IntoNode<'id>>(
         &mut self,
         a: A,
         b: B,
-    ) -> Result<Node, BadNode> {
-        let a = a.into_node(self)?;
-        let b = b.into_node(self)?;
+    ) -> Node<'id> {
+        let a = a.into_node(self);
+        let b = b.into_node(self);
 
         match (self.get_const(a), self.get_const(b)) {
-            (Ok(0.0), _) => self.neg(b),
-            (_, Ok(0.0)) => Ok(a),
+            (Some(0.0), _) => self.neg(b),
+            (_, Some(0.0)) => a,
             _ => self.op_binary(a, b, BinaryOpcode::Sub),
         }
     }
@@ -607,17 +620,17 @@ impl Context {
     /// let v = ctx.eval_xyz(op, 3.0, 2.0, 0.0).unwrap();
     /// assert_eq!(v, 1.5);
     /// ```
-    pub fn div<A: IntoNode, B: IntoNode>(
+    pub fn div<A: IntoNode<'id>, B: IntoNode<'id>>(
         &mut self,
         a: A,
         b: B,
-    ) -> Result<Node, BadNode> {
-        let a = a.into_node(self)?;
-        let b = b.into_node(self)?;
+    ) -> Node<'id> {
+        let a = a.into_node(self);
+        let b = b.into_node(self);
 
         match (self.get_const(a), self.get_const(b)) {
-            (Ok(0.0), _) => Ok(a),
-            (_, Ok(1.0)) => Ok(a),
+            (Some(0.0), _) => a,
+            (_, Some(1.0)) => a,
             _ => self.op_binary(a, b, BinaryOpcode::Div),
         }
     }
@@ -631,13 +644,13 @@ impl Context {
     /// let v = ctx.eval_xyz(op, 0.0, 1.0, 0.0).unwrap();
     /// assert_eq!(v, std::f32::consts::FRAC_PI_2);
     /// ```
-    pub fn atan2<A: IntoNode, B: IntoNode>(
+    pub fn atan2<A: IntoNode<'id>, B: IntoNode<'id>>(
         &mut self,
         y: A,
         x: B,
-    ) -> Result<Node, BadNode> {
-        let y = y.into_node(self)?;
-        let x = x.into_node(self)?;
+    ) -> Node<'id> {
+        let y = y.into_node(self);
+        let x = x.into_node(self);
 
         self.op_binary(y, x, BinaryOpcode::Atan)
     }
@@ -657,30 +670,30 @@ impl Context {
     /// let v = ctx.eval_xyz(op, 1.0, 0.0, 0.0).unwrap();
     /// assert_eq!(v, 0.0);
     /// ```
-    pub fn compare<A: IntoNode, B: IntoNode>(
+    pub fn compare<A: IntoNode<'id>, B: IntoNode<'id>>(
         &mut self,
         a: A,
         b: B,
-    ) -> Result<Node, BadNode> {
-        let a = a.into_node(self)?;
-        let b = b.into_node(self)?;
+    ) -> Node<'id> {
+        let a = a.into_node(self);
+        let b = b.into_node(self);
         self.op_binary(a, b, BinaryOpcode::Compare)
     }
 
     /// Builds a node which performs pseudo-random mixing of two values
-    pub fn mix<A: IntoNode, B: IntoNode>(
+    pub fn mix<A: IntoNode<'id>, B: IntoNode<'id>>(
         &mut self,
         a: A,
         b: B,
-    ) -> Result<Node, BadNode> {
-        let a = a.into_node(self)?;
-        let b = b.into_node(self)?;
+    ) -> Node<'id> {
+        let a = a.into_node(self);
+        let b = b.into_node(self);
         self.op_binary(a, b, BinaryOpcode::Mix)
     }
 
     /// Builds a node that returns a pseudo-random value
-    pub fn rand<A: IntoNode>(&mut self, a: A) -> Result<Node, BadNode> {
-        let a = a.into_node(self)?;
+    pub fn rand<A: IntoNode<'id>>(&mut self, a: A) -> Node<'id> {
+        let a = a.into_node(self);
         self.op_unary(a, UnaryOpcode::Rand)
     }
 
@@ -698,14 +711,14 @@ impl Context {
     /// let v = ctx.eval_xyz(op, 2.0, 1.0, 0.0).unwrap();
     /// assert_eq!(v, 0.0);
     /// ```
-    pub fn less_than<A: IntoNode, B: IntoNode>(
+    pub fn less_than<A: IntoNode<'id>, B: IntoNode<'id>>(
         &mut self,
         lhs: A,
         rhs: B,
-    ) -> Result<Node, BadNode> {
-        let lhs = lhs.into_node(self)?;
-        let rhs = rhs.into_node(self)?;
-        let cmp = self.op_binary(rhs, lhs, BinaryOpcode::Compare)?;
+    ) -> Node<'id> {
+        let lhs = lhs.into_node(self);
+        let rhs = rhs.into_node(self);
+        let cmp = self.op_binary(rhs, lhs, BinaryOpcode::Compare);
         self.max(cmp, 0.0)
     }
 
@@ -723,26 +736,26 @@ impl Context {
     /// let v = ctx.eval_xyz(op, 2.0, 1.0, 0.0).unwrap();
     /// assert_eq!(v, 0.0);
     /// ```
-    pub fn less_than_or_equal<A: IntoNode, B: IntoNode>(
+    pub fn less_than_or_equal<A: IntoNode<'id>, B: IntoNode<'id>>(
         &mut self,
         lhs: A,
         rhs: B,
-    ) -> Result<Node, BadNode> {
-        let lhs = lhs.into_node(self)?;
-        let rhs = rhs.into_node(self)?;
-        let cmp = self.op_binary(rhs, lhs, BinaryOpcode::Compare)?;
-        let shift = self.add(cmp, 1.0)?;
+    ) -> Node<'id> {
+        let lhs = lhs.into_node(self);
+        let rhs = rhs.into_node(self);
+        let cmp = self.op_binary(rhs, lhs, BinaryOpcode::Compare);
+        let shift = self.add(cmp, 1.0);
         self.min(shift, 1.0)
     }
 
     /// Builds a node that takes the modulo (least non-negative remainder)
-    pub fn modulo<A: IntoNode, B: IntoNode>(
+    pub fn modulo<A: IntoNode<'id>, B: IntoNode<'id>>(
         &mut self,
         a: A,
         b: B,
-    ) -> Result<Node, BadNode> {
-        let a = a.into_node(self)?;
-        let b = b.into_node(self)?;
+    ) -> Node<'id> {
+        let a = a.into_node(self);
+        let b = b.into_node(self);
         self.op_binary(a, b, BinaryOpcode::Mod)
     }
 
@@ -764,19 +777,23 @@ impl Context {
     /// assert_eq!(ctx.eval_xyz(if_else, 0.0, f32::NAN, 3.0).unwrap(), 3.0);
     /// assert_eq!(ctx.eval_xyz(if_else, 1.0, 2.0, f32::NAN).unwrap(), 2.0);
     /// ```
-    pub fn if_nonzero_else<Condition: IntoNode, A: IntoNode, B: IntoNode>(
+    pub fn if_nonzero_else<
+        Condition: IntoNode<'id>,
+        A: IntoNode<'id>,
+        B: IntoNode<'id>,
+    >(
         &mut self,
         condition: Condition,
         a: A,
         b: B,
-    ) -> Result<Node, BadNode> {
-        let condition = condition.into_node(self)?;
-        let a = a.into_node(self)?;
-        let b = b.into_node(self)?;
+    ) -> Node<'id> {
+        let condition = condition.into_node(self);
+        let a = a.into_node(self);
+        let b = b.into_node(self);
 
-        let lhs = self.and(condition, a)?;
-        let n_condition = self.not(condition)?;
-        let rhs = self.and(n_condition, b)?;
+        let lhs = self.and(condition, a);
+        let n_condition = self.not(condition);
+        let rhs = self.and(n_condition, b);
         self.or(lhs, rhs)
     }
 
@@ -798,7 +815,7 @@ impl Context {
     /// ```
     pub fn eval_xyz(
         &self,
-        root: Node,
+        root: Node<'id>,
         x: f32,
         y: f32,
         z: f32,
@@ -815,7 +832,7 @@ impl Context {
     /// [`Shape`](crate::shape::Shape) and using its evaluators instead.
     pub fn eval(
         &self,
-        root: Node,
+        root: Node<'id>,
         vars: &HashMap<Var, f32>,
     ) -> Result<f32, EvalError> {
         let mut cache = vec![None; self.ops.len()].into();
@@ -824,35 +841,31 @@ impl Context {
 
     fn eval_inner(
         &self,
-        node: Node,
+        node: Node<'id>,
         vars: &HashMap<Var, f32>,
-        cache: &mut IndexVec<Option<f32>, Node>,
+        cache: &mut IndexVec<Option<f32>, NodeId>,
     ) -> Result<f32, EvalError> {
-        if node.0 >= cache.len() {
-            return Err(EvalError::BadNode(BadNode));
-        }
-        if let Some(v) = cache[node] {
+        if let Some(v) = cache[node.id] {
             return Ok(v);
         }
-        let mut get = |n: Node| self.eval_inner(n, vars, cache);
-        let v = match self.get_op(node).ok_or(EvalError::BadNode(BadNode))? {
+        let v = match self.get_op(node) {
             Op::Input(v) => *vars.get(v).ok_or(EvalError::MissingVar(*v))?,
             Op::Const(c) => c.0,
 
             Op::Binary(op, a, b) => {
-                let a = get(*a)?;
-                let b = get(*b)?;
+                let a = self.eval_inner(*a, vars, cache)?;
+                let b = self.eval_inner(*b, vars, cache)?;
                 op.eval(a, b)
             }
 
             // Unary operations
             Op::Unary(op, a) => {
-                let a = get(*a)?;
+                let a = self.eval_inner(*a, vars, cache)?;
                 op.eval(a)
             }
         };
 
-        cache[node] = Some(v);
+        cache[node.id] = Some(v);
         Ok(v)
     }
 
@@ -876,9 +889,11 @@ impl Context {
     ///
     /// This representation is loosely defined and only intended for use in
     /// quick experiments.
-    pub fn from_text<R: Read>(r: R) -> Result<(Self, Node), ParseError> {
+    pub fn from_text<R: Read>(
+        &mut self,
+        r: R,
+    ) -> Result<Node<'id>, ParseError> {
         let reader = BufReader::new(r);
-        let mut ctx = Self::new();
         let mut seen = BTreeMap::new();
         let mut last = None;
 
@@ -897,46 +912,46 @@ impl Context {
                     .ok_or_else(|| ParseError::UnknownVariable(txt.to_string()))
             };
             let node = match opcode {
-                "const" => ctx.constant(iter.next().unwrap().parse().unwrap()),
-                "var-x" => ctx.x(),
-                "var-y" => ctx.y(),
-                "var-z" => ctx.z(),
-                "abs" => ctx.abs(pop()?)?,
-                "neg" => ctx.neg(pop()?)?,
-                "sqrt" => ctx.sqrt(pop()?)?,
-                "square" => ctx.square(pop()?)?,
-                "floor" => ctx.floor(pop()?)?,
-                "ceil" => ctx.ceil(pop()?)?,
-                "round" => ctx.round(pop()?)?,
-                "sin" => ctx.sin(pop()?)?,
-                "cos" => ctx.cos(pop()?)?,
-                "tan" => ctx.tan(pop()?)?,
-                "asin" => ctx.asin(pop()?)?,
-                "acos" => ctx.acos(pop()?)?,
-                "atan" => ctx.atan(pop()?)?,
-                "ln" => ctx.ln(pop()?)?,
-                "not" => ctx.not(pop()?)?,
-                "rand" => ctx.rand(pop()?)?,
-                "exp" => ctx.exp(pop()?)?,
-                "add" => ctx.add(pop()?, pop()?)?,
-                "mul" => ctx.mul(pop()?, pop()?)?,
-                "min" => ctx.min(pop()?, pop()?)?,
-                "max" => ctx.max(pop()?, pop()?)?,
-                "div" => ctx.div(pop()?, pop()?)?,
-                "atan2" => ctx.atan2(pop()?, pop()?)?,
-                "sub" => ctx.sub(pop()?, pop()?)?,
-                "compare" => ctx.compare(pop()?, pop()?)?,
-                "mod" => ctx.modulo(pop()?, pop()?)?,
-                "and" => ctx.and(pop()?, pop()?)?,
-                "or" => ctx.or(pop()?, pop()?)?,
-                "mix" => ctx.mix(pop()?, pop()?)?,
+                "const" => self.constant(iter.next().unwrap().parse().unwrap()),
+                "var-x" => self.x(),
+                "var-y" => self.y(),
+                "var-z" => self.z(),
+                "abs" => self.abs(pop()?),
+                "neg" => self.neg(pop()?),
+                "sqrt" => self.sqrt(pop()?),
+                "square" => self.square(pop()?),
+                "floor" => self.floor(pop()?),
+                "ceil" => self.ceil(pop()?),
+                "round" => self.round(pop()?),
+                "sin" => self.sin(pop()?),
+                "cos" => self.cos(pop()?),
+                "tan" => self.tan(pop()?),
+                "asin" => self.asin(pop()?),
+                "acos" => self.acos(pop()?),
+                "atan" => self.atan(pop()?),
+                "ln" => self.ln(pop()?),
+                "not" => self.not(pop()?),
+                "rand" => self.rand(pop()?),
+                "exp" => self.exp(pop()?),
+                "add" => self.add(pop()?, pop()?),
+                "mul" => self.mul(pop()?, pop()?),
+                "min" => self.min(pop()?, pop()?),
+                "max" => self.max(pop()?, pop()?),
+                "div" => self.div(pop()?, pop()?),
+                "atan2" => self.atan2(pop()?, pop()?),
+                "sub" => self.sub(pop()?, pop()?),
+                "compare" => self.compare(pop()?, pop()?),
+                "mod" => self.modulo(pop()?, pop()?),
+                "and" => self.and(pop()?, pop()?),
+                "or" => self.or(pop()?, pop()?),
+                "mix" => self.mix(pop()?, pop()?),
                 op => return Err(ParseError::UnknownOpcode(op.to_owned())),
             };
             seen.insert(i, node);
             last = Some(node);
         }
         match last {
-            Some(node) => Ok((ctx, node)),
+            Some(node) => Ok(node),
             None => Err(ParseError::EmptyFile),
         }
     }
@@ -944,8 +959,12 @@ impl Context {
     /// Converts the entire context into a GraphViz drawing
     pub fn dot(&self) -> String {
         let mut out = "digraph mygraph{\n".to_owned();
-        for node in self.ops.keys() {
-            let op = self.get_op(node).unwrap();
+        for id in self.ops.keys() {
+            let node = Node {
+                id,
+                _brand: std::marker::PhantomData,
+            };
+            let op = self.get_op(node);
             out += &self.dot_node(node);
             out += &op.dot_edges(node);
         }
@@ -957,9 +976,9 @@ impl Context {
     ///
     /// (this is a local function instead of a function on `Op` because it
     ///  requires looking up variables by name)
-    fn dot_node(&self, i: Node) -> String {
+    fn dot_node(&self, i: Node<'id>) -> String {
         let mut out = format!(r#"n{} [label = ""#, i.get());
-        let op = self.get_op(i).unwrap();
+        let op = self.get_op(i);
         match op {
             Op::Const(c) => write!(out, "{c}").unwrap(),
             Op::Input(v) => {
@@ -1011,12 +1030,13 @@ impl Context {
     }
 
     /// Looks up an operation by `Node` handle
-    pub fn get_op(&self, node: Node) -> Option<&Op> {
-        self.ops.get_by_index(node)
+    pub fn get_op(&self, node: Node<'id>) -> &Op<'id> {
+        // Infallible due to 'id brand
+        self.ops.get_by_index(node.id).unwrap()
     }
 
     /// Imports the given tree, deduplicating and returning the root
-    pub fn import(&mut self, tree: &Tree) -> Node {
+    pub fn import(&mut self, tree: &Tree) -> Node<'id> {
         // A naive remapping implementation would use recursion.  A naive
         // remapping implementation would blow up the stack given any
         // significant tree size.
@@ -1103,13 +1123,13 @@ impl Context {
                                 let (x, y, z) = axes.last().unwrap();
                                 let mut out = [None; 3];
                                 for i in 0..3 {
-                                    let a = self.mul(mat[(i, 0)], *x).unwrap();
-                                    let b = self.mul(mat[(i, 1)], *y).unwrap();
-                                    let c = self.mul(mat[(i, 2)], *z).unwrap();
+                                    let a = self.mul(mat[(i, 0)], *x);
+                                    let b = self.mul(mat[(i, 1)], *y);
+                                    let c = self.mul(mat[(i, 2)], *z);
                                     let d = self.constant(mat[(i, 3)]);
-                                    let ab = self.add(a, b).unwrap();
-                                    let cd = self.add(c, d).unwrap();
-                                    out[i] = Some(self.add(ab, cd).unwrap());
+                                    let ab = self.add(a, b);
+                                    let cd = self.add(c, d);
+                                    out[i] = Some(self.add(ab, cd));
                                 }
                                 let [x, y, z] = out.map(Option::unwrap);
                                 axes.push((x, y, z));
@@ -1126,7 +1146,7 @@ impl Context {
                         | TreeOp::RemapAffine { .. } => unreachable!(),
                         TreeOp::Unary(op, ..) => {
                             let arg = stack.pop().unwrap();
-                            let out = self.op_unary(arg, *op).unwrap();
+                            let out = self.op_unary(arg, *op);
                             stack.push(out);
                         }
                         TreeOp::Binary(op, ..) => {
@@ -1146,8 +1166,7 @@ impl Context {
                                 BinaryOpcode::Mod => self.modulo(lhs, rhs),
                                 BinaryOpcode::And => self.and(lhs, rhs),
                                 BinaryOpcode::Or => self.or(lhs, rhs),
-                            }
-                            .unwrap();
+                            };
                             if Arc::strong_count(t) > 1 {
                                 seen.insert(
                                     (*axes.last().unwrap(), Arc::as_ptr(t)),
@@ -1194,23 +1213,19 @@ impl Context {
     }
 
     /// Converts from a context-specific node into a standalone [`Tree`]
-    pub fn export(&self, n: Node) -> Result<Tree, BadNode> {
-        if self.get_op(n).is_none() {
-            return Err(BadNode);
-        }
-
+    pub fn export(&self, n: Node<'id>) -> Tree {
         // Do recursion on the heap to avoid stack overflows for deep trees
-        enum Action {
+        enum Action<'a> {
             /// Pushes `Up(n)` followed by `Down(n)` for each child
-            Down(Node),
+            Down(Node<'a>),
             /// Consumes trees from the stack and pushes a new tree
-            Up(Node, Op),
+            Up(Node<'a>, Op<'a>),
         }
         let mut todo = vec![Action::Down(n)];
         let mut stack = vec![];
 
         // Cache of Node -> Tree mapping, for Tree deduplication
-        let mut seen: HashMap<Node, Tree> = HashMap::new();
+        let mut seen: HashMap<Node<'id>, Tree> = HashMap::new();
 
         while let Some(t) = todo.pop() {
             match t {
@@ -1221,7 +1236,7 @@ impl Context {
                         stack.push(p.clone());
                         continue;
                     }
-                    let op = self.get_op(n).unwrap();
+                    let op = self.get_op(n);
                     match op {
                         Op::Const(c) => {
                             let t = Tree::from(c.0);
@@ -1268,21 +1283,17 @@ impl Context {
             }
         }
         assert_eq!(stack.len(), 1);
-        Ok(stack.pop().unwrap())
+        stack.pop().unwrap()
     }
 
     /// Takes the symbolic derivative of a node with respect to a variable
-    pub fn deriv(&mut self, n: Node, v: Var) -> Result<Node, BadNode> {
-        if self.get_op(n).is_none() {
-            return Err(BadNode);
-        }
-
+    pub fn deriv(&mut self, n: Node<'id>, v: Var) -> Node<'id> {
         // Do recursion on the heap to avoid stack overflows for deep trees
-        enum Action {
+        enum Action<'a> {
             /// Pushes `Up(n)` followed by `Down(n)` for each child
-            Down(Node),
+            Down(Node<'a>),
             /// Consumes trees from the stack and pushes a new tree
-            Up(Node, Op),
+            Up(Node<'a>, Op<'a>),
         }
         let mut todo = vec![Action::Down(n)];
         let mut stack = vec![];
@@ -1300,7 +1311,7 @@ impl Context {
                         stack.push(*p);
                         continue;
                     }
-                    let op = *self.get_op(n).unwrap();
+                    let op = *self.get_op(n);
                     match op {
                         Op::Const(_c) => {
                             seen.insert(n, zero);
@@ -1330,22 +1341,22 @@ impl Context {
                         let out = match op {
                             UnaryOpcode::Neg => self.neg(d_arg),
                             UnaryOpcode::Abs => {
-                                let cond = self.less_than(v_arg, zero).unwrap();
+                                let cond = self.less_than(v_arg, zero);
                                 let pos = d_arg;
-                                let neg = self.neg(d_arg).unwrap();
+                                let neg = self.neg(d_arg);
                                 self.if_nonzero_else(cond, neg, pos)
                             }
                             UnaryOpcode::Recip => {
-                                let a = self.square(v_arg).unwrap();
-                                let b = self.neg(d_arg).unwrap();
+                                let a = self.square(v_arg);
+                                let b = self.neg(d_arg);
                                 self.div(b, a)
                             }
                             UnaryOpcode::Sqrt => {
-                                let v = self.mul(n, 2.0).unwrap();
+                                let v = self.mul(n, 2.0);
                                 self.div(d_arg, v)
                             }
                             UnaryOpcode::Square => {
-                                let v = self.mul(d_arg, v_arg).unwrap();
+                                let v = self.mul(d_arg, v_arg);
                                 self.mul(2.0, v)
                             }
 
@@ -1353,48 +1364,47 @@ impl Context {
                             UnaryOpcode::Floor
                             | UnaryOpcode::Ceil
                             | UnaryOpcode::Rand
-                            | UnaryOpcode::Round => Ok(zero),
+                            | UnaryOpcode::Round => zero,
 
                             UnaryOpcode::Sin => {
-                                let c = self.cos(v_arg).unwrap();
+                                let c = self.cos(v_arg);
                                 self.mul(c, d_arg)
                             }
 
                             UnaryOpcode::Cos => {
-                                let s = self.sin(v_arg).unwrap();
-                                let s = self.neg(s).unwrap();
+                                let s = self.sin(v_arg);
+                                let s = self.neg(s);
                                 self.mul(s, d_arg)
                             }
 
                             UnaryOpcode::Tan => {
-                                let c = self.cos(v_arg).unwrap();
-                                let c = self.square(c).unwrap();
+                                let c = self.cos(v_arg);
+                                let c = self.square(c);
                                 self.div(d_arg, c)
                             }
 
                             UnaryOpcode::Asin => {
-                                let v = self.square(v_arg).unwrap();
-                                let v = self.sub(1.0, v).unwrap();
-                                let v = self.sqrt(v).unwrap();
+                                let v = self.square(v_arg);
+                                let v = self.sub(1.0, v);
+                                let v = self.sqrt(v);
                                 self.div(d_arg, v)
                             }
                             UnaryOpcode::Acos => {
-                                let v = self.square(v_arg).unwrap();
-                                let v = self.sub(1.0, v).unwrap();
-                                let v = self.sqrt(v).unwrap();
-                                let v = self.neg(v).unwrap();
+                                let v = self.square(v_arg);
+                                let v = self.sub(1.0, v);
+                                let v = self.sqrt(v);
+                                let v = self.neg(v);
                                 self.div(d_arg, v)
                             }
                             UnaryOpcode::Atan => {
-                                let v = self.square(v_arg).unwrap();
-                                let v = self.add(1.0, v).unwrap();
+                                let v = self.square(v_arg);
+                                let v = self.add(1.0, v);
                                 self.div(d_arg, v)
                             }
                             UnaryOpcode::Exp => self.mul(n, d_arg),
                             UnaryOpcode::Ln => self.div(d_arg, v_arg),
-                            UnaryOpcode::Not => Ok(zero),
-                        }
-                        .unwrap();
+                            UnaryOpcode::Not => zero,
+                        };
                         seen.insert(n, out);
                         stack.push(out);
                     }
@@ -1405,80 +1415,71 @@ impl Context {
                             BinaryOpcode::Add => self.add(d_lhs, d_rhs),
                             BinaryOpcode::Sub => self.sub(d_lhs, d_rhs),
                             BinaryOpcode::Mul => {
-                                let a = self.mul(d_lhs, v_rhs).unwrap();
-                                let b = self.mul(v_lhs, d_rhs).unwrap();
+                                let a = self.mul(d_lhs, v_rhs);
+                                let b = self.mul(v_lhs, d_rhs);
                                 self.add(a, b)
                             }
                             BinaryOpcode::Div => {
-                                let v = self.square(v_rhs).unwrap();
-                                let a = self.mul(v_rhs, d_lhs).unwrap();
-                                let b = self.mul(v_lhs, d_rhs).unwrap();
-                                let c = self.sub(a, b).unwrap();
+                                let v = self.square(v_rhs);
+                                let a = self.mul(v_rhs, d_lhs);
+                                let b = self.mul(v_lhs, d_rhs);
+                                let c = self.sub(a, b);
                                 self.div(c, v)
                             }
                             BinaryOpcode::Atan => {
-                                let a = self.square(v_lhs).unwrap();
-                                let b = self.square(v_rhs).unwrap();
-                                let d = self.add(a, b).unwrap();
+                                let a = self.square(v_lhs);
+                                let b = self.square(v_rhs);
+                                let d = self.add(a, b);
 
-                                let a = self.mul(v_rhs, d_lhs).unwrap();
-                                let b = self.mul(v_lhs, d_rhs).unwrap();
-                                let v = self.sub(a, b).unwrap();
+                                let a = self.mul(v_rhs, d_lhs);
+                                let b = self.mul(v_lhs, d_rhs);
+                                let v = self.sub(a, b);
                                 self.div(v, d)
                             }
                             BinaryOpcode::Min => {
-                                let cond =
-                                    self.less_than(v_rhs, v_lhs).unwrap();
+                                let cond = self.less_than(v_rhs, v_lhs);
                                 self.if_nonzero_else(cond, d_rhs, d_lhs)
                             }
                             BinaryOpcode::Max => {
-                                let cond =
-                                    self.less_than(v_rhs, v_lhs).unwrap();
+                                let cond = self.less_than(v_rhs, v_lhs);
                                 self.if_nonzero_else(cond, d_lhs, d_rhs)
                             }
-                            BinaryOpcode::Compare => Ok(zero),
+                            BinaryOpcode::Compare => zero,
                             BinaryOpcode::Mod => {
-                                let e = self.div(v_lhs, v_rhs).unwrap();
-                                let q = self.floor(e).unwrap();
+                                let e = self.div(v_lhs, v_rhs);
+                                let q = self.floor(e);
 
                                 // XXX
                                 // (we don't actually have %, so hack it from
                                 // `modulo`, which is actually `rem_euclid`)
                                 // ???
-                                let m = self.modulo(q, v_rhs).unwrap();
-                                let cond = self.less_than(q, zero).unwrap();
-                                let offset = self
-                                    .if_nonzero_else(cond, v_rhs, zero)
-                                    .unwrap();
-                                let m = self.sub(m, offset).unwrap();
+                                let m = self.modulo(q, v_rhs);
+                                let cond = self.less_than(q, zero);
+                                let offset =
+                                    self.if_nonzero_else(cond, v_rhs, zero);
+                                let m = self.sub(m, offset);
 
                                 // Torn from the div_euclid implementation
-                                let outer = self.less_than(m, zero).unwrap();
-                                let inner =
-                                    self.less_than(zero, v_rhs).unwrap();
-                                let qa = self.sub(q, 1.0).unwrap();
-                                let qb = self.add(q, 1.0).unwrap();
-                                let inner = self
-                                    .if_nonzero_else(inner, qa, qb)
-                                    .unwrap();
-                                let e = self
-                                    .if_nonzero_else(outer, inner, q)
-                                    .unwrap();
+                                let outer = self.less_than(m, zero);
+                                let inner = self.less_than(zero, v_rhs);
+                                let qa = self.sub(q, 1.0);
+                                let qb = self.add(q, 1.0);
+                                let inner = self.if_nonzero_else(inner, qa, qb);
+                                let e = self.if_nonzero_else(outer, inner, q);
 
-                                let v = self.mul(d_rhs, e).unwrap();
+                                let v = self.mul(d_rhs, e);
                                 self.sub(d_lhs, v)
                             }
                             BinaryOpcode::And => {
-                                let cond = self.compare(v_lhs, zero).unwrap();
+                                let cond = self.compare(v_lhs, zero);
                                 self.if_nonzero_else(cond, d_rhs, d_lhs)
                             }
                             BinaryOpcode::Or => {
-                                let cond = self.compare(v_lhs, zero).unwrap();
+                                let cond = self.compare(v_lhs, zero);
                                 self.if_nonzero_else(cond, d_lhs, d_rhs)
                             }
-                            BinaryOpcode::Mix => Ok(zero),
-                        }
-                        .unwrap();
+                            BinaryOpcode::Mix => zero,
+                        };
                         seen.insert(n, out);
                         stack.push(out);
                     }
@@ -1486,14 +1487,9 @@ impl Context {
             }
         }
         assert_eq!(stack.len(), 1);
-        Ok(stack.pop().unwrap())
+        stack.pop().unwrap()
     }
 }
-
-/// Error indicating that a node is missing from the context
-#[derive(thiserror::Error, Debug)]
-#[error("node is not present in this `Context`")]
-pub struct BadNode;
 
 /// Error type for [`Context::from_text`] and [`Tree::from_text`]
 #[derive(thiserror::Error, Debug)]
@@ -1506,10 +1502,6 @@ pub enum ParseError {
     #[error("unknown variable {0}")]
     UnknownVariable(String),
 
-    /// Node is missing from the context
-    #[error(transparent)]
-    BadNode(#[from] BadNode),
-
     /// Empty file
     #[error("empty file")]
     EmptyFile,
@@ -1521,10 +1513,6 @@ pub enum ConstError {
     /// The given node is not a constant
     #[error("node is not a constant")]
     NotAConst,
-
-    /// Node is missing from the context
-    #[error(transparent)]
-    BadNode(#[from] BadNode),
 }
 
 /// Error indicating that the node is not a [`Var`]
@@ -1538,10 +1526,6 @@ pub enum VarError {
     /// Node is not a [`Var`]
     #[error(transparent)]
     NotAVar(#[from] NotAVar),
-
-    /// Node is missing from the context
-    #[error(transparent)]
-    BadNode(#[from] BadNode),
 }
 
 /// Error during tree-walking evaluation
@@ -1550,10 +1534,6 @@ pub enum EvalError {
     /// Variable is missing in the evaluation map
     #[error("variable {0} is missing in the evaluation map")]
     MissingVar(Var),
-
-    /// Node is missing from the context
-    #[error(transparent)]
-    BadNode(#[from] BadNode),
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1573,21 +1553,20 @@ pub enum EvalError {
 /// let num = ctx.constant(1.0);
 /// let sum = ctx.add(x, num).unwrap();
 /// ```
-pub trait IntoNode {
+pub trait IntoNode<'id> {
     /// Converts the given values into a node
-    fn into_node(self, ctx: &mut Context) -> Result<Node, BadNode>;
+    fn into_node(self, ctx: &mut Context<'id>) -> Node<'id>;
 }
 
-impl IntoNode for Node {
-    fn into_node(self, ctx: &mut Context) -> Result<Node, BadNode> {
-        ctx.check_node(self)?;
-        Ok(self)
+impl<'id> IntoNode<'id> for Node<'id> {
+    fn into_node(self, _ctx: &mut Context<'id>) -> Node<'id> {
+        self
     }
 }
 
-impl IntoNode for f32 {
-    fn into_node(self, ctx: &mut Context) -> Result<Node, BadNode> {
-        Ok(ctx.constant(self))
+impl<'id> IntoNode<'id> for f32 {
+    fn into_node(self, ctx: &mut Context<'id>) -> Node<'id> {
+        ctx.constant(self)
     }
 }
 
@@ -1601,73 +1580,78 @@ mod test {
     // This can't be in a doctest, because it uses a private function
     #[test]
     fn test_get_op() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let op_x = ctx.get_op(x).unwrap();
-        assert!(matches!(op_x, Op::Input(_)));
+        Context::with_ctx(|mut ctx| {
+            let x = ctx.x();
+            let op_x = ctx.get_op(x);
+            assert!(matches!(op_x, Op::Input(_)));
+        });
     }
 
     #[test]
     fn test_ring() {
-        let mut ctx = Context::new();
-        let c0 = ctx.constant(0.5);
-        let x = ctx.x();
-        let y = ctx.y();
-        let x2 = ctx.square(x).unwrap();
-        let y2 = ctx.square(y).unwrap();
-        let r = ctx.add(x2, y2).unwrap();
-        let c6 = ctx.sub(r, c0).unwrap();
-        let c7 = ctx.constant(0.25);
-        let c8 = ctx.sub(c7, r).unwrap();
-        let c9 = ctx.max(c8, c6).unwrap();
+        let tape = Context::with_ctx(|mut ctx| {
+            let c0 = ctx.constant(0.5);
+            let x = ctx.x();
+            let y = ctx.y();
+            let x2 = ctx.square(x);
+            let y2 = ctx.square(y);
+            let r = ctx.add(x2, y2);
+            let c6 = ctx.sub(r, c0);
+            let c7 = ctx.constant(0.25);
+            let c8 = ctx.sub(c7, r);
+            let c9 = ctx.max(c8, c6);
 
-        let tape = VmData::<255>::new(&ctx, &[c9]).unwrap();
+            VmData::<255>::new(&ctx, &[c9])
+        });
         assert_eq!(tape.len(), 9);
         assert_eq!(tape.vars.len(), 2);
     }
 
     #[test]
     fn test_dupe() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let x_squared = ctx.mul(x, x).unwrap();
+        Context::with_ctx(|mut ctx| {
+            let x = ctx.x();
+            let x_squared = ctx.mul(x, x);
 
-        let tape = VmData::<255>::new(&ctx, &[x_squared]).unwrap();
-        assert_eq!(tape.len(), 3); // x, square, output
-        assert_eq!(tape.vars.len(), 1);
+            let tape = VmData::<255>::new(&ctx, &[x_squared]);
+            assert_eq!(tape.len(), 3); // x, square, output
+            assert_eq!(tape.vars.len(), 1);
+        });
     }
 
     #[test]
     fn test_export() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let s = ctx.sin(x).unwrap();
-        let c = ctx.cos(x).unwrap();
-        let sum = ctx.add(s, c).unwrap();
-        let t = ctx.export(sum).unwrap();
-        if let TreeOp::Binary(BinaryOpcode::Add, lhs, rhs) = &*t {
-            match (&**lhs, &**rhs) {
-                (
-                    TreeOp::Unary(UnaryOpcode::Sin, x1),
-                    TreeOp::Unary(UnaryOpcode::Cos, x2),
-                ) => {
-                    assert_eq!(Arc::as_ptr(x1), Arc::as_ptr(x2));
-                    let TreeOp::Input(Var::X) = &**x1 else {
-                        panic!("invalid X: {x1:?}");
-                    };
+        Context::with_ctx(|mut ctx| {
+            let x = ctx.x();
+            let s = ctx.sin(x);
+            let c = ctx.cos(x);
+            let sum = ctx.add(s, c);
+            let t = ctx.export(sum);
+            if let TreeOp::Binary(BinaryOpcode::Add, lhs, rhs) = &*t {
+                match (&**lhs, &**rhs) {
+                    (
+                        TreeOp::Unary(UnaryOpcode::Sin, x1),
+                        TreeOp::Unary(UnaryOpcode::Cos, x2),
+                    ) => {
+                        assert_eq!(Arc::as_ptr(x1), Arc::as_ptr(x2));
+                        let TreeOp::Input(Var::X) = &**x1 else {
+                            panic!("invalid X: {x1:?}");
+                        };
+                    }
+                    _ => panic!("invalid lhs / rhs: {lhs:?} {rhs:?}"),
                 }
-                _ => panic!("invalid lhs / rhs: {lhs:?} {rhs:?}"),
+            } else {
+                panic!("unexpected opcode {t:?}");
             }
-        } else {
-            panic!("unexpected opcode {t:?}");
-        }
+        });
     }
 
     #[test]
     fn import_optimization() {
         let t = Tree::x() + 0;
-        let mut ctx = Context::new();
-        let root = ctx.import(&t);
-        assert_eq!(ctx.get_op(root).unwrap(), &Op::Input(Var::X));
+        Context::with_ctx(|mut ctx| {
+            let root = ctx.import(&t);
+            assert_eq!(ctx.get_op(root), &Op::Input(Var::X));
+        });
     }
 }

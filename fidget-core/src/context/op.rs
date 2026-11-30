@@ -1,8 +1,4 @@
-use crate::{
-    context::{Node, indexed::Index},
-    types::FloatExt,
-    var::Var,
-};
+use crate::{context::Node, types::FloatExt, var::Var};
 use ordered_float::OrderedFloat;
 
 /// A one-argument math operation
@@ -104,11 +100,11 @@ impl UnaryOpcode {
 /// which generated it, and will not be valid for a different `Context`.
 #[allow(missing_docs)]
 #[derive(Copy, Clone, Debug, Hash, Eq, PartialEq, Ord, PartialOrd)]
-pub enum Op {
+pub enum Op<'id> {
     Input(Var),
     Const(OrderedFloat<f32>),
-    Binary(BinaryOpcode, Node, Node),
-    Unary(UnaryOpcode, Node),
+    Binary(BinaryOpcode, Node<'id>, Node<'id>),
+    Unary(UnaryOpcode, Node<'id>),
 }
 
 fn dot_color_to_rgb(s: &str) -> &'static str {
@@ -121,7 +117,7 @@ fn dot_color_to_rgb(s: &str) -> &'static str {
     }
 }
 
-impl Op {
+impl<'id> Op<'id> {
     /// Returns the color to be used in a GraphViz drawing for this node
     pub fn dot_node_color(&self) -> &str {
         match self {
@@ -144,7 +140,7 @@ impl Op {
     }
 
     /// Iterates over children, producing 0, 1, or 2 values
-    pub fn iter_children(&self) -> impl Iterator<Item = Node> {
+    pub fn iter_children(&self) -> impl Iterator<Item = Node<'id>> {
         let out = match self {
             Op::Binary(_, a, b) => [Some(*a), Some(*b)],
             Op::Unary(_, a) => [Some(*a), None],
@@ -154,7 +150,7 @@ impl Op {
     }
 
     /// Returns a GraphViz string of edges from this node to its children
-    pub fn dot_edges(&self, i: Node) -> String {
+    pub fn dot_edges(&self, i: Node<'id>) -> String {
         let mut out = String::new();
         for c in self.iter_children() {
             out += &self.dot_edge(i, c, "FF");
@@ -163,7 +159,7 @@ impl Op {
     }
 
     /// Returns a single edge with user-specified transparency
-    pub fn dot_edge(&self, a: Node, b: Node, alpha: &str) -> String {
+    pub fn dot_edge(&self, a: Node<'id>, b: Node<'id>, alpha: &str) -> String {
         let color = dot_color_to_rgb(self.dot_node_color()).to_owned() + alpha;
         format!("n{} -> n{} [color = \"{color}\"]\n", a.get(), b.get(),)
     }

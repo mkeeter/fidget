@@ -2,7 +2,7 @@
 use crate::{
     Context,
     compiler::RegOp,
-    context::{BadNode, Node},
+    context::Node,
     eval::{
         BulkEvalError, BulkEvaluator, BulkOutput, Function, MathFunction, Tape,
         Trace, TracingEvalError, TracingEvaluator,
@@ -258,9 +258,9 @@ impl<const N: usize> RenderHints for GenericVmFunction<N> {
 }
 
 impl<const N: usize> MathFunction for GenericVmFunction<N> {
-    fn new(ctx: &Context, nodes: &[Node]) -> Result<Self, BadNode> {
-        let d = VmData::new(ctx, nodes)?;
-        Ok(Self(d.into()))
+    fn new<'id>(ctx: &Context<'id>, nodes: &[Node<'id>]) -> Self {
+        let d = VmData::new(ctx, nodes);
+        Self(d.into())
     }
 }
 
