@@ -5,10 +5,10 @@
 
 use super::{
     CanonicalBinaryOp, CanonicalUnaryOp, bind_xy, bind_xyz, build_stress_fn,
-    test_args, test_args_n,
+    is_binary_op, is_constant_folded, test_args, test_args_n,
 };
 use crate::{
-    context::Context,
+    context::{Context, Tree},
     eval::{Function, MathFunction, Tape, TracingEvaluator},
     shape::EzShape,
     types::FloatExt,
@@ -26,11 +26,9 @@ where
     <F as Function>::Trace: AsRef<[Choice]>,
 {
     pub fn test_interval() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let y = ctx.y();
+        let (x, y, _) = Tree::axes();
 
-        let shape = F::new(&ctx, &[x]).unwrap();
+        let shape = F::from_tree(&x);
         let tape = shape.interval_tape(Default::default());
         let mut eval = F::new_interval_eval();
         assert_eq!(
@@ -42,7 +40,7 @@ where
             [1.0, 5.0].into()
         );
 
-        let shape = F::new(&ctx, &[y]).unwrap();
+        let shape = F::from_tree(&y);
         let tape = shape.interval_tape(Default::default());
         let mut eval = F::new_interval_eval();
         assert_eq!(
@@ -56,11 +54,8 @@ where
     }
 
     pub fn test_i_abs() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let abs_x = ctx.abs(x).unwrap();
-
-        let shape = F::new(&ctx, &[abs_x]).unwrap();
+        let abs_x = Tree::x().abs();
+        let shape = F::from_tree(&abs_x);
         let tape = shape.interval_tape(Default::default());
         let mut eval = F::new_interval_eval();
         assert_eq!(
@@ -84,10 +79,8 @@ where
             [1.0, 6.0].into()
         );
 
-        let y = ctx.y();
-        let abs_y = ctx.abs(y).unwrap();
-        let sum = ctx.add(abs_x, abs_y).unwrap();
-        let shape = F::new(&ctx, &[sum]).unwrap();
+        let sum = abs_x + Tree::y().abs();
+        let shape = F::from_tree(&sum);
         let tape = shape.interval_tape(Default::default());
         let vs = bind_xy(&tape);
         let mut eval = F::new_interval_eval();
@@ -106,12 +99,8 @@ where
     }
 
     pub fn test_i_add_abs() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let v = ctx.add(x, 0.5).unwrap();
-        let out = ctx.abs(v).unwrap();
-
-        let shape = F::new(&ctx, &[out]).unwrap();
+        let out = (Tree::x() + 0.5).abs();
+        let shape = F::from_tree(&out);
         let tape = shape.interval_tape(Default::default());
         let mut eval = F::new_interval_eval();
 
@@ -122,11 +111,8 @@ where
     }
 
     pub fn test_i_sqrt() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let sqrt_x = ctx.sqrt(x).unwrap();
-
-        let shape = F::new(&ctx, &[sqrt_x]).unwrap();
+        let sqrt_x = Tree::x().sqrt();
+        let shape = F::from_tree(&sqrt_x);
         let tape = shape.interval_tape(Default::default());
         let mut eval = F::new_interval_eval();
         assert_eq!(
@@ -154,11 +140,8 @@ where
     }
 
     pub fn test_i_rand() {
-        let mut ctx = Context::new();
-        let a = ctx.x();
-        let b = ctx.rand(a).unwrap();
-
-        let shape = F::new(&ctx, &[b]).unwrap();
+        let b = Tree::x().rand();
+        let shape = F::from_tree(&b);
         let mut eval = F::new_interval_eval();
         let tape = shape.interval_tape(Default::default());
 
@@ -185,12 +168,8 @@ where
     }
 
     pub fn test_i_mix() {
-        let mut ctx = Context::new();
-        let a = ctx.x();
-        let b = ctx.y();
-        let mix = ctx.mix(a, b).unwrap();
-
-        let shape = F::new(&ctx, &[mix]).unwrap();
+        let mix = Tree::x().mix(Tree::y());
+        let shape = F::from_tree(&mix);
         let mut eval = F::new_interval_eval();
         let tape = shape.interval_tape(Default::default());
 
@@ -232,9 +211,8 @@ where
                 .has_nan()
         );
 
-        let v = ctx.constant(5.0);
-        let mix = ctx.mix(a, v).unwrap();
-        let shape = F::new(&ctx, &[mix]).unwrap();
+        let mix = Tree::x().mix(5.0);
+        let shape = F::from_tree(&mix);
         let mut eval = F::new_interval_eval();
         let tape = shape.interval_tape(Default::default());
         assert!(
@@ -256,9 +234,8 @@ where
             Interval::from(1.0.mix(5.0)),
         );
 
-        let v = ctx.constant(f32::NAN);
-        let mix = ctx.mix(a, v).unwrap();
-        let shape = F::new(&ctx, &[mix]).unwrap();
+        let mix = Tree::x().mix(f32::NAN);
+        let shape = F::from_tree(&mix);
         let mut eval = F::new_interval_eval();
         let tape = shape.interval_tape(Default::default());
         assert!(
@@ -282,11 +259,8 @@ where
     }
 
     pub fn test_i_square() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let sqrt_x = ctx.square(x).unwrap();
-
-        let shape = F::new(&ctx, &[sqrt_x]).unwrap();
+        let sqrt_x = Tree::x().square();
+        let shape = F::from_tree(&sqrt_x);
         let tape = shape.interval_tape(Default::default());
         let mut eval = F::new_interval_eval();
         assert_eq!(
@@ -320,10 +294,8 @@ where
     }
 
     pub fn test_i_sin() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let s = ctx.sin(x).unwrap();
-        let shape = F::new(&ctx, &[s]).unwrap();
+        let s = Tree::x().sin();
+        let shape = F::from_tree(&s);
         let tape = shape.interval_tape(Default::default());
 
         let mut eval = F::new_interval_eval();
@@ -332,11 +304,8 @@ where
             [0.0, 1.0_f32.sin()].into()
         );
 
-        let y = ctx.y();
-        let y = ctx.mul(y, 2.0).unwrap();
-        let s = ctx.sin(y).unwrap();
-        let s = ctx.add(x, s).unwrap();
-        let shape = F::new(&ctx, &[s]).unwrap();
+        let s = Tree::x() + (Tree::y() * 2.0).sin();
+        let shape = F::from_tree(&s);
         let tape = shape.interval_tape(Default::default());
         let vs = bind_xy(&tape);
 
@@ -347,11 +316,8 @@ where
     }
 
     pub fn test_i_neg() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let neg_x = ctx.neg(x).unwrap();
-
-        let shape = F::new(&ctx, &[neg_x]).unwrap();
+        let neg_x = -Tree::x();
+        let shape = F::from_tree(&neg_x);
         let tape = shape.interval_tape(Default::default());
         let mut eval = F::new_interval_eval();
         assert_eq!(
@@ -385,11 +351,8 @@ where
     }
 
     pub fn test_i_not() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let not_x = ctx.not(x).unwrap();
-
-        let shape = F::new(&ctx, &[not_x]).unwrap();
+        let not_x = Tree::x().not();
+        let shape = F::from_tree(&not_x);
         let tape = shape.interval_tape(Default::default());
         let mut eval = F::new_interval_eval();
         assert_eq!(
@@ -411,12 +374,8 @@ where
     }
 
     pub fn test_i_mul() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let y = ctx.y();
-        let mul = ctx.mul(x, y).unwrap();
-
-        let shape = F::new(&ctx, &[mul]).unwrap();
+        let mul = Tree::x() * Tree::y();
+        let shape = F::from_tree(&mul);
         let tape = shape.interval_tape(Default::default());
         let vs = bind_xy(&tape);
         let mut eval = F::new_interval_eval();
@@ -451,10 +410,8 @@ where
     }
 
     pub fn test_i_mul_imm() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let mul = ctx.mul(x, 2.0).unwrap();
-        let shape = F::new(&ctx, &[mul]).unwrap();
+        let mul = Tree::x() * 2.0;
+        let shape = F::from_tree(&mul);
         let tape = shape.interval_tape(Default::default());
         let mut eval = F::new_interval_eval();
         assert_eq!(
@@ -466,8 +423,8 @@ where
             [2.0, 4.0].into()
         );
 
-        let mul = ctx.mul(x, -3.0).unwrap();
-        let shape = F::new(&ctx, &[mul]).unwrap();
+        let mul = Tree::x() * -3.0;
+        let shape = F::from_tree(&mul);
         let tape = shape.interval_tape(Default::default());
         let mut eval = F::new_interval_eval();
         assert_eq!(
@@ -481,12 +438,8 @@ where
     }
 
     pub fn test_i_sub() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let y = ctx.y();
-        let sub = ctx.sub(x, y).unwrap();
-
-        let shape = F::new(&ctx, &[sub]).unwrap();
+        let sub = Tree::x() - Tree::y();
+        let shape = F::from_tree(&sub);
         let tape = shape.interval_tape(Default::default());
         let vs = bind_xy(&tape);
         let mut eval = F::new_interval_eval();
@@ -513,10 +466,8 @@ where
     }
 
     pub fn test_i_sub_imm() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let sub = ctx.sub(x, 2.0).unwrap();
-        let shape = F::new(&ctx, &[sub]).unwrap();
+        let sub = Tree::x() - 2.0;
+        let shape = F::from_tree(&sub);
         let tape = shape.interval_tape(Default::default());
         let mut eval = F::new_interval_eval();
         assert_eq!(
@@ -528,8 +479,8 @@ where
             [-1.0, 0.0].into()
         );
 
-        let sub = ctx.sub(-3.0, x).unwrap();
-        let shape = F::new(&ctx, &[sub]).unwrap();
+        let sub = -3.0 - Tree::x();
+        let shape = F::from_tree(&sub);
         let tape = shape.interval_tape(Default::default());
         let mut eval = F::new_interval_eval();
         assert_eq!(
@@ -543,10 +494,8 @@ where
     }
 
     pub fn test_i_recip() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let recip = ctx.recip(x).unwrap();
-        let shape = F::new(&ctx, &[recip]).unwrap();
+        let recip = Tree::x().recip();
+        let shape = F::from_tree(&recip);
         let tape = shape.interval_tape(Default::default());
         let mut eval = F::new_interval_eval();
 
@@ -573,11 +522,8 @@ where
     }
 
     pub fn test_i_div() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let y = ctx.y();
-        let div = ctx.div(x, y).unwrap();
-        let shape = F::new(&ctx, &[div]).unwrap();
+        let div = Tree::x().div(Tree::y());
+        let shape = F::from_tree(&div);
         let tape = shape.interval_tape(Default::default());
         let vs = bind_xy(&tape);
         let mut eval = F::new_interval_eval();
@@ -619,12 +565,8 @@ where
     }
 
     pub fn test_i_min() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let y = ctx.y();
-        let min = ctx.min(x, y).unwrap();
-
-        let shape = F::new(&ctx, &[min]).unwrap();
+        let min = Tree::x().min(Tree::y());
+        let shape = F::from_tree(&min);
         let tape = shape.interval_tape(Default::default());
         let vs = bind_xy(&tape);
         let mut eval = F::new_interval_eval();
@@ -654,11 +596,8 @@ where
     }
 
     pub fn test_i_min_imm() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let min = ctx.min(x, 1.0).unwrap();
-
-        let shape = F::new(&ctx, &[min]).unwrap();
+        let min = Tree::x().min(1.0);
+        let shape = F::from_tree(&min);
         let tape = shape.interval_tape(Default::default());
         let mut eval = F::new_interval_eval();
         let (r, data) = eval.eval(&tape, &[[0.0, 1.0].into()]).unwrap();
@@ -675,12 +614,8 @@ where
     }
 
     pub fn test_i_max() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let y = ctx.y();
-        let max = ctx.max(x, y).unwrap();
-
-        let shape = F::new(&ctx, &[max]).unwrap();
+        let max_xy = Tree::x().max(Tree::y());
+        let shape = F::from_tree(&max_xy);
         let tape = shape.interval_tape(Default::default());
         let vs = bind_xy(&tape);
         let mut eval = F::new_interval_eval();
@@ -708,9 +643,16 @@ where
         assert!(v[0].upper().is_nan());
         assert!(data.is_none());
 
-        let z = ctx.z();
-        let max_xy_z = ctx.max(max, z).unwrap();
-        let shape = F::new(&ctx, &[max_xy_z]).unwrap();
+        // Context import will reorder commutative ops; we expect to generate
+        // the following assembly:
+        //  $4 = INPUT[2] (z)
+        //  $3 = INPUT[1] (y)
+        //  $2 = INPUT[0] (x)
+        //  $1 = MAX $3 $2 max(y, x)
+        //  $0 = MAX $4 $1 max(z, (max(y, x))
+        //  OUTPUT[0] = $0
+        let max_xy_z = Tree::z().max(max_xy);
+        let shape = F::from_tree(&max_xy_z);
         let tape = shape.interval_tape(Default::default());
         let vs = bind_xyz(&tape);
         let mut eval = F::new_interval_eval();
@@ -718,28 +660,27 @@ where
             .eval(&tape, &vs([2.0, 3.0], [0.0, 1.0], [4.0, 5.0]))
             .unwrap();
         assert_eq!(r[0], [4.0, 5.0].into());
-        assert_eq!(data.unwrap().as_ref(), &[Choice::Left, Choice::Right]);
+        // y < x, max(x, y) < z
+        assert_eq!(data.unwrap().as_ref(), &[Choice::Left, Choice::Left]);
 
         let (r, data) = eval
             .eval(&tape, &vs([2.0, 3.0], [0.0, 1.0], [1.0, 4.0]))
             .unwrap();
         assert_eq!(r[0], [2.0, 4.0].into());
+        // y < x, max(x, y) <> z
         assert_eq!(data.unwrap().as_ref(), &[Choice::Left, Choice::Both]);
 
         let (r, data) = eval
             .eval(&tape, &vs([2.0, 3.0], [0.0, 1.0], [1.0, 1.5]))
             .unwrap();
         assert_eq!(r[0], [2.0, 3.0].into());
-        assert_eq!(data.unwrap().as_ref(), &[Choice::Left, Choice::Left]);
+        // y < x, max(x, y) > z
+        assert_eq!(data.unwrap().as_ref(), &[Choice::Left, Choice::Right]);
     }
 
     pub fn test_i_and() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let y = ctx.y();
-        let v = ctx.and(x, y).unwrap();
-
-        let shape = F::new(&ctx, &[v]).unwrap();
+        let v = Tree::x().and(Tree::y());
+        let shape = F::from_tree(&v);
         let tape = shape.interval_tape(Default::default());
         let vs = bind_xy(&tape);
         let mut eval = F::new_interval_eval();
@@ -783,12 +724,8 @@ where
     }
 
     pub fn test_i_or() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let y = ctx.y();
-        let v = ctx.or(x, y).unwrap();
-
-        let shape = F::new(&ctx, &[v]).unwrap();
+        let v = Tree::x().or(Tree::y());
+        let shape = F::from_tree(&v);
         let tape = shape.interval_tape(Default::default());
         let vs = bind_xy(&tape);
         let mut eval = F::new_interval_eval();
@@ -832,12 +769,8 @@ where
     }
 
     pub fn test_i_modulo() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let y = ctx.y();
-        let out = ctx.modulo(x, y).unwrap();
-
-        let shape = F::new(&ctx, &[out]).unwrap();
+        let out = Tree::x().modulo(Tree::y());
+        let shape = F::from_tree(&out);
         let tape = shape.interval_tape(Default::default());
         let vs = bind_xy(&tape);
         let mut eval = F::new_interval_eval();
@@ -856,11 +789,8 @@ where
     }
 
     pub fn test_i_simplify() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let min = ctx.min(x, 1.0).unwrap();
-
-        let shape = F::new(&ctx, &[min]).unwrap();
+        let min = Tree::x().min(1.0);
+        let shape = F::from_tree(&min);
         let tape = shape.interval_tape(Default::default());
         let mut eval = F::new_interval_eval();
         let (out, data) = eval.eval(&tape, &[[0.0, 2.0].into()]).unwrap();
@@ -875,8 +805,8 @@ where
         assert_eq!(out[0], [1.0, 1.0].into());
         assert_eq!(data.unwrap().as_ref(), &[Choice::Right]);
 
-        let max = ctx.max(x, 1.0).unwrap();
-        let shape = F::new(&ctx, &[max]).unwrap();
+        let max = Tree::x().max(1.0);
+        let shape = F::from_tree(&max);
         let tape = shape.interval_tape(Default::default());
         let mut eval = F::new_interval_eval();
         let (out, data) = eval.eval(&tape, &[[0.0, 2.0].into()]).unwrap();
@@ -893,13 +823,8 @@ where
     }
 
     pub fn test_i_simplify_conditional() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let y = ctx.y();
-        let z = ctx.z();
-
-        let if_else = ctx.if_nonzero_else(x, y, z).unwrap();
-        let shape = F::new(&ctx, &[if_else]).unwrap();
+        let if_else = Tree::x().if_nonzero_else(Tree::y(), Tree::z());
+        let shape = F::from_tree(&if_else);
 
         let tape = shape.interval_tape(Default::default());
         let vs = bind_xyz(&tape);
@@ -957,11 +882,9 @@ where
     }
 
     pub fn test_i_max_imm() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let max = ctx.max(x, 1.0).unwrap();
+        let max = Tree::x().max(1.0);
 
-        let shape = F::new(&ctx, &[max]).unwrap();
+        let shape = F::from_tree(&max);
         let tape = shape.interval_tape(Default::default());
         let mut eval = F::new_interval_eval();
         let (r, data) = eval.eval(&tape, &[[0.0, 2.0].into()]).unwrap();
@@ -978,12 +901,8 @@ where
     }
 
     pub fn test_i_compare() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let y = ctx.y();
-        let c = ctx.compare(x, y).unwrap();
-
-        let shape = F::new(&ctx, &[c]).unwrap();
+        let c = Tree::x().compare(Tree::y());
+        let shape = F::from_tree(&c);
         let tape = shape.interval_tape(Default::default());
         let vs = bind_xy(&tape);
         let mut eval = F::new_interval_eval();
@@ -992,7 +911,7 @@ where
     }
 
     pub fn test_i_stress_n(depth: usize) {
-        let (ctx, node) = build_stress_fn(depth);
+        let node = build_stress_fn(depth);
 
         // Pick an input slice that's guaranteed to be > 1 SIMD register
         let args = (0..32).map(|i| i as f32 / 32f32).collect::<Vec<f32>>();
@@ -1004,7 +923,7 @@ where
         let y: Vec<_> = x[1..].iter().chain(&x[0..1]).cloned().collect();
         let z: Vec<_> = x[2..].iter().chain(&x[0..2]).cloned().collect();
 
-        let shape = F::new(&ctx, &[node]).unwrap();
+        let shape = F::from_tree(&node);
         let mut eval = F::new_interval_eval();
         let tape = shape.interval_tape(Default::default());
         let vs = bind_xyz(&tape);
@@ -1017,7 +936,7 @@ where
         // Compare against the VmShape evaluator as a baseline.  It's possible
         // that S is also a VmShape, but this comparison isn't particularly
         // expensive, so we'll do it regardless.
-        let shape = VmShape::new(&ctx, node).unwrap();
+        let shape = VmShape::from(node);
         let mut eval = VmShape::new_interval_eval();
         let tape = shape.ez_interval_tape();
 
@@ -1087,16 +1006,14 @@ where
     pub fn test_unary<C: CanonicalUnaryOp>() {
         let args = Self::interval_test_args();
 
-        let mut ctx = Context::new();
-        let mut eval = F::new_interval_eval();
+        let v = Tree::from(Var::new());
+        let node = C::build(v);
 
-        let v = ctx.var(Var::new());
-        let node = C::build(&mut ctx, v);
-
-        let shape = F::new(&ctx, &[node]).unwrap();
+        let shape = F::from_tree(&node);
         let tape = shape.interval_tape(Default::default());
         assert_eq!(tape.vars().len(), 1);
 
+        let mut eval = F::new_interval_eval();
         for &a in args.iter() {
             let (o, trace) = eval.eval(&tape, &[a]).unwrap();
             let o = o[0];
@@ -1172,28 +1089,23 @@ where
     pub fn test_binary_reg_reg<C: CanonicalBinaryOp>() {
         let args = Self::interval_test_args();
 
-        let mut ctx = Context::new();
         let va = Var::new();
         let vb = Var::new();
-        let a = ctx.var(va);
-        let b = ctx.var(vb);
-
         let name = format!("{}(reg, reg)", C::NAME);
         let mut tape_data = None;
         let mut eval = F::new_interval_eval();
         for &lhs in args.iter() {
             for &rhs in args.iter() {
-                let node = C::build(&mut ctx, a, b);
+                let node = C::build(va, vb);
 
                 // Special-case for things like x * x, which get
                 // optimized to x**2 (with a different interval result)
-                let op = ctx.get_op(node).unwrap();
-                if matches!(op, crate::context::Op::Unary(..)) {
+                if !is_binary_op(&node) {
                     continue;
                 }
-                let constant_folded = ctx.get_const(node).is_ok();
+                let constant_folded = is_constant_folded(&node);
 
-                let shape = F::new(&ctx, &[node]).unwrap();
+                let shape = F::from_tree(&node);
                 let tape = shape.interval_tape(tape_data.unwrap_or_default());
 
                 let vars = tape.vars();
@@ -1220,17 +1132,16 @@ where
         }
 
         for &lhs in args.iter() {
-            let node = C::build(&mut ctx, a, a);
+            let node = C::build(va, vb);
 
             // Special-case for things like x * x, which get
             // optimized to x**2 (with a different interval result)
-            let op = ctx.get_op(node).unwrap();
-            if matches!(op, crate::context::Op::Unary(..)) {
+            if !is_binary_op(&node) {
                 continue;
             }
-            let constant_folded = ctx.get_const(node).is_ok();
+            let constant_folded = is_constant_folded(&node);
 
-            let shape = F::new(&ctx, &[node]).unwrap();
+            let shape = F::from_tree(&node);
             let tape = shape.interval_tape(tape_data.unwrap_or_default());
 
             let vars = tape.vars();
@@ -1256,19 +1167,16 @@ where
         let values = test_args();
         let args = Self::interval_test_args();
 
-        let mut ctx = Context::new();
         let va = Var::new();
-        let a = ctx.var(va);
-
         let name = format!("{}(reg, imm)", C::NAME);
         let mut tape_data = None;
         let mut eval = F::new_interval_eval();
         for &lhs in args.iter() {
             for &rhs in values.iter() {
-                let node = C::build(&mut ctx, a, rhs);
-                let constant_folded = ctx.get_const(node).is_ok();
+                let node = C::build(va, rhs);
+                let constant_folded = is_constant_folded(&node);
 
-                let shape = F::new(&ctx, &[node]).unwrap();
+                let shape = F::from_tree(&node);
                 let tape = shape.interval_tape(tape_data.unwrap_or_default());
 
                 let (out, _trace) = eval.eval(&tape, &[lhs]).unwrap();
@@ -1288,8 +1196,6 @@ where
     pub fn test_binary_imm_reg<C: CanonicalBinaryOp>() {
         let values = test_args();
         let args = Self::interval_test_args();
-
-        let mut ctx = Context::new();
         let va = Var::new();
 
         let name = format!("{}(imm, reg)", C::NAME);
@@ -1297,10 +1203,10 @@ where
         let mut eval = F::new_interval_eval();
         for &lhs in values.iter() {
             for &rhs in args.iter() {
-                let node = C::build(&mut ctx, lhs, va);
-                let constant_folded = ctx.get_const(node).is_ok();
+                let node = C::build(lhs, va);
+                let constant_folded = is_constant_folded(&node);
 
-                let shape = F::new(&ctx, &[node]).unwrap();
+                let shape = F::from_tree(&node);
                 let tape = shape.interval_tape(tape_data.unwrap_or_default());
 
                 let (out, _trace) = eval.eval(&tape, &[rhs]).unwrap();

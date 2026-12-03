@@ -4,10 +4,10 @@
 //! for point evaluators; otherwise, the module has no public exports.
 use super::{
     CanonicalBinaryOp, CanonicalUnaryOp, bind_xy, bind_xyz, build_stress_fn,
-    test_args,
+    is_constant_folded, test_args,
 };
 use crate::{
-    context::Context,
+    context::Tree,
     eval::{Function, MathFunction, Tape, TracingEvaluator},
     shape::{EzShape, Shape, ShapeVars},
     types::FloatExt,
@@ -24,18 +24,16 @@ where
     <F as Function>::Trace: From<Vec<Choice>>,
 {
     pub fn test_constant() {
-        let mut ctx = Context::new();
-        let p = ctx.constant(1.5);
-        let shape = F::new(&ctx, &[p]).unwrap();
+        let p = Tree::constant(1.5);
+        let shape = F::from_tree(&p);
         let tape = shape.point_tape(Default::default());
         let mut eval = F::new_point_eval();
         assert_eq!(eval.eval(&tape, &[]).unwrap().0[0], 1.5);
     }
 
     pub fn test_constant_push() {
-        let mut ctx = Context::new();
-        let min = ctx.min(1.5, Var::X).unwrap();
-        let shape = F::new(&ctx, &[min]).unwrap();
+        let min = Tree::constant(1.5).min(Var::X);
+        let shape = F::from_tree(&min);
         let tape = shape.point_tape(Default::default());
         let mut eval = F::new_point_eval();
         let (r, trace) = eval.eval(&tape, &[2.0]).unwrap();
@@ -57,15 +55,8 @@ where
     }
 
     pub fn test_circle() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let y = ctx.y();
-        let x_squared = ctx.mul(x, x).unwrap();
-        let y_squared = ctx.mul(y, y).unwrap();
-        let radius = ctx.add(x_squared, y_squared).unwrap();
-        let circle = ctx.sub(radius, 1.0).unwrap();
-
-        let shape = F::new(&ctx, &[circle]).unwrap();
+        let circle = (Tree::x().square() + Tree::y().square()).sqrt() - 1.0;
+        let shape = F::from_tree(&circle);
         let tape = shape.point_tape(Default::default());
         let mut eval = F::new_point_eval();
         assert_eq!(eval.eval(&tape, &[0.0, 0.0]).unwrap().0[0], -1.0);
@@ -73,12 +64,8 @@ where
     }
 
     pub fn test_p_min() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let y = ctx.y();
-        let min = ctx.min(x, y).unwrap();
-
-        let shape = F::new(&ctx, &[min]).unwrap();
+        let min = Tree::x().min(Tree::y());
+        let shape = F::from_tree(&min);
         let tape = shape.point_tape(Default::default());
         let vs = bind_xy(&tape);
         let mut eval = F::new_point_eval();
@@ -105,12 +92,8 @@ where
     }
 
     pub fn test_p_max() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let y = ctx.y();
-        let max = ctx.max(x, y).unwrap();
-
-        let shape = F::new(&ctx, &[max]).unwrap();
+        let max = Tree::x().max(Tree::y());
+        let shape = F::from_tree(&max);
         let tape = shape.point_tape(Default::default());
         let vs = bind_xy(&tape);
         let mut eval = F::new_point_eval();
@@ -137,12 +120,8 @@ where
     }
 
     pub fn test_p_and() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let y = ctx.y();
-        let v = ctx.and(x, y).unwrap();
-
-        let shape = F::new(&ctx, &[v]).unwrap();
+        let v = Tree::x().and(Tree::y());
+        let shape = F::from_tree(&v);
         let tape = shape.point_tape(Default::default());
         let vs = bind_xy(&tape);
         let mut eval = F::new_point_eval();
@@ -173,12 +152,8 @@ where
     }
 
     pub fn test_p_or() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let y = ctx.y();
-        let v = ctx.or(x, y).unwrap();
-
-        let shape = F::new(&ctx, &[v]).unwrap();
+        let v = Tree::x().or(Tree::y());
+        let shape = F::from_tree(&v);
         let tape = shape.point_tape(Default::default());
         let vs = bind_xy(&tape);
 
@@ -209,11 +184,9 @@ where
     }
 
     pub fn test_p_sin() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let s = ctx.sin(x).unwrap();
+        let s = Tree::x().sin();
 
-        let shape = F::new(&ctx, &[s]).unwrap();
+        let shape = F::from_tree(&s);
         let tape = shape.point_tape(Default::default());
         let mut eval = F::new_point_eval();
 
@@ -231,9 +204,8 @@ where
             assert!(trace.is_none());
         }
 
-        let y = ctx.y();
-        let s = ctx.add(s, y).unwrap();
-        let shape = F::new(&ctx, &[s]).unwrap();
+        let s = s + Tree::y();
+        let shape = F::from_tree(&s);
         let tape = shape.point_tape(Default::default());
         let vs = bind_xy(&tape);
 
@@ -245,12 +217,8 @@ where
     }
 
     pub fn basic_interpreter() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let y = ctx.y();
-        let sum = ctx.add(x, 1.0).unwrap();
-        let min = ctx.min(sum, y).unwrap();
-        let shape = F::new(&ctx, &[min]).unwrap();
+        let min = (Tree::x() + 1.0).min(Tree::y());
+        let shape = F::from_tree(&min);
         let tape = shape.point_tape(Default::default());
         let vs = bind_xy(&tape);
         let mut eval = F::new_point_eval();
@@ -260,12 +228,8 @@ where
     }
 
     pub fn test_push() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let y = ctx.y();
-        let min = ctx.min(x, y).unwrap();
-
-        let shape = F::new(&ctx, &[min]).unwrap();
+        let min = Tree::x().min(Tree::y());
+        let shape = F::from_tree(&min);
         let tape = shape.point_tape(Default::default());
         let vs = bind_xy(&tape);
         let mut eval = F::new_point_eval();
@@ -296,8 +260,8 @@ where
         assert_eq!(eval.eval(&tape, &vs(1.0f32, 2.0)).unwrap().0, [2.0]);
         assert_eq!(eval.eval(&tape, &vs(3.0f32, 2.0)).unwrap().0, [2.0]);
 
-        let min = ctx.min(x, 1.0).unwrap();
-        let shape = F::new(&ctx, &[min]).unwrap();
+        let min = Tree::x().min(1.0);
+        let shape = F::from_tree(&min);
         let tape = shape.point_tape(Default::default());
         let mut eval = F::new_point_eval();
         assert_eq!(eval.eval(&tape, &[0.5]).unwrap().0, [0.5]);
@@ -327,26 +291,22 @@ where
     }
 
     pub fn test_basic() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let y = ctx.y();
+        let (x, y, _) = Tree::axes();
 
-        let shape = F::new(&ctx, &[x]).unwrap();
+        let shape = F::from_tree(&x);
         let tape = shape.point_tape(Default::default());
         let mut eval = F::new_point_eval();
         assert_eq!(eval.eval(&tape, &[1.0]).unwrap().0, [1.0]);
         assert_eq!(eval.eval(&tape, &[3.0]).unwrap().0, [3.0]);
 
-        let shape = F::new(&ctx, &[y]).unwrap();
+        let shape = F::from_tree(&y);
         let tape = shape.point_tape(Default::default());
         let mut eval = F::new_point_eval();
         assert_eq!(eval.eval(&tape, &[2.0]).unwrap().0, [2.0]);
         assert_eq!(eval.eval(&tape, &[4.0]).unwrap().0, [4.0]);
 
-        let y2 = ctx.mul(y, 2.5).unwrap();
-        let sum = ctx.add(x, y2).unwrap();
-
-        let shape = F::new(&ctx, &[sum]).unwrap();
+        let sum = x + y * 2.5;
+        let shape = F::from_tree(&sum);
         let tape = shape.point_tape(Default::default());
         let vs = bind_xy(&tape);
         let mut eval = F::new_point_eval();
@@ -355,15 +315,8 @@ where
 
     pub fn test_p_shape_var() {
         let v = Var::new();
-        let mut ctx = Context::new();
-
-        let x = ctx.x();
-        let y = ctx.y();
-
-        let a = ctx.add(x, y).unwrap();
-        let a = ctx.add(a, v).unwrap();
-
-        let s = Shape::<F>::new(&ctx, a).unwrap();
+        let a = Tree::x() + Tree::y() + v;
+        let s = Shape::<F>::from(a);
 
         let mut eval = Shape::<F>::new_point_eval();
         let tape = s.ez_point_tape();
@@ -387,7 +340,7 @@ where
     }
 
     pub fn test_p_stress_n(depth: usize) {
-        let (ctx, node) = build_stress_fn(depth);
+        let node = build_stress_fn(depth);
 
         // Pick an input slice that's guaranteed to be > 1 SIMD register
         let args = (0..32).map(|i| i as f32 / 32f32).collect::<Vec<f32>>();
@@ -395,7 +348,7 @@ where
         let y: Vec<_> = x[1..].iter().chain(&x[0..1]).cloned().collect();
         let z: Vec<_> = x[2..].iter().chain(&x[0..2]).cloned().collect();
 
-        let shape = F::new(&ctx, &[node]).unwrap();
+        let shape = F::from_tree(&node);
         let mut eval = F::new_point_eval();
         let tape = shape.point_tape(Default::default());
         let vs = bind_xyz(&tape);
@@ -406,7 +359,7 @@ where
         }
 
         for (i, v) in out.iter().cloned().enumerate() {
-            let q = ctx.eval_xyz(node, x[i], y[i], z[i]).unwrap();
+            let q = node.eval_xyz(x[i], y[i], z[i]).unwrap();
             let err = (v - q).abs();
             assert!(
                 err < 1e-2, // generous error bounds, for the 512-op case
@@ -422,7 +375,7 @@ where
         // that S is also a VmShape, but this comparison isn't particularly
         // expensive, so we'll do it regardless.
         use crate::vm::VmShape;
-        let shape = VmShape::new(&ctx, node).unwrap();
+        let shape = VmShape::from(node);
         let mut eval = VmShape::new_point_eval();
         let tape = shape.ez_point_tape();
 
@@ -443,11 +396,8 @@ where
     }
 
     pub fn test_p_rand() {
-        let mut ctx = Context::new();
-        let a = ctx.x();
-        let b = ctx.rand(a).unwrap();
-
-        let shape = F::new(&ctx, &[b]).unwrap();
+        let b = Tree::x().rand();
+        let shape = F::from_tree(&b);
         let mut eval = F::new_point_eval();
         let tape = shape.point_tape(Default::default());
 
@@ -456,12 +406,8 @@ where
     }
 
     pub fn test_p_mix() {
-        let mut ctx = Context::new();
-        let a = ctx.x();
-        let b = ctx.y();
-        let mix = ctx.mix(a, b).unwrap();
-
-        let shape = F::new(&ctx, &[mix]).unwrap();
+        let mix = Tree::x().mix(Tree::y());
+        let shape = F::from_tree(&mix);
         let mut eval = F::new_point_eval();
         let tape = shape.point_tape(Default::default());
 
@@ -483,9 +429,8 @@ where
         );
 
         // Test mix(reg, imm) and mix(imm, reg)
-        let v = ctx.constant(5.0);
-        let mix = ctx.mix(a, v).unwrap();
-        let shape = F::new(&ctx, &[mix]).unwrap();
+        let mix = Tree::x().mix(5.0);
+        let shape = F::from_tree(&mix);
         let mut eval = F::new_point_eval();
         let tape = shape.point_tape(Default::default());
         assert_eq!(
@@ -497,8 +442,8 @@ where
             2.0.mix(5.0)
         );
 
-        let mix = ctx.mix(v, a).unwrap();
-        let shape = F::new(&ctx, &[mix]).unwrap();
+        let mix = Tree::constant(5.0).mix(Tree::x());
+        let shape = F::from_tree(&mix);
         let mut eval = F::new_point_eval();
         let tape = shape.point_tape(Default::default());
         assert_eq!(
@@ -515,9 +460,8 @@ where
         );
 
         // Test mix(reg, imm) and mix(imm, reg) with NAN
-        let v = ctx.constant(f32::NAN);
-        let mix = ctx.mix(a, v).unwrap();
-        let shape = F::new(&ctx, &[mix]).unwrap();
+        let mix = Tree::x().mix(f32::NAN);
+        let shape = F::from_tree(&mix);
         let mut eval = F::new_point_eval();
         let tape = shape.point_tape(Default::default());
         assert_eq!(
@@ -529,8 +473,8 @@ where
             2.0.mix(f32::NAN)
         );
 
-        let mix = ctx.mix(v, a).unwrap();
-        let shape = F::new(&ctx, &[mix]).unwrap();
+        let mix = Tree::constant(f32::NAN).mix(Tree::x());
+        let shape = F::from_tree(&mix);
         let mut eval = F::new_point_eval();
         let tape = shape.point_tape(Default::default());
         assert_eq!(
@@ -551,11 +495,11 @@ where
         // Pick a bunch of arguments, some of which are spicy
         let args = test_args();
 
-        let mut ctx = Context::new();
-        for v in [ctx.x(), ctx.y(), ctx.z(), ctx.var(Var::new())].into_iter() {
-            let node = C::build(&mut ctx, v);
-
-            let shape = F::new(&ctx, &[node]).unwrap();
+        for v in [Tree::x(), Tree::y(), Tree::z(), Tree::from(Var::new())]
+            .into_iter()
+        {
+            let node = C::build(v);
+            let shape = F::from_tree(&node);
             let mut eval = F::new_point_eval();
             let tape = shape.point_tape(Default::default());
 
@@ -594,17 +538,16 @@ where
     pub fn test_binary_reg_reg<C: CanonicalBinaryOp>() {
         let args = test_args();
 
-        let mut ctx = Context::new();
         let va = Var::new();
         let vb = Var::new();
 
         let name = format!("{}(reg, reg)", C::NAME);
         for &lhs in args.iter() {
             for &rhs in args.iter() {
-                let node = C::build(&mut ctx, va, vb);
-                let constant_folded = ctx.get_const(node).is_ok();
+                let node = C::build(va, vb);
+                let constant_folded = is_constant_folded(&node);
 
-                let shape = F::new(&ctx, &[node]).unwrap();
+                let shape = F::from_tree(&node);
                 let mut eval = F::new_point_eval();
                 let tape = shape.point_tape(Default::default());
                 let vars = tape.vars();
@@ -630,10 +573,10 @@ where
         }
 
         for &lhs in args.iter() {
-            let node = C::build(&mut ctx, va, va);
-            let constant_folded = ctx.get_const(node).is_ok();
+            let node = C::build(va, va);
+            let constant_folded = is_constant_folded(&node);
 
-            let shape = F::new(&ctx, &[node]).unwrap();
+            let shape = F::from_tree(&node);
             let mut eval = F::new_point_eval();
             let tape = shape.point_tape(Default::default());
             let vars = tape.vars();
@@ -657,16 +600,15 @@ where
     pub fn test_binary_reg_imm<C: CanonicalBinaryOp>() {
         let args = test_args();
 
-        let mut ctx = Context::new();
         let va = Var::new();
 
         let name = format!("{}(reg, imm)", C::NAME);
         for &lhs in args.iter() {
             for &rhs in args.iter() {
-                let node = C::build(&mut ctx, va, rhs);
-                let constant_folded = ctx.get_const(node).is_ok();
+                let node = C::build(va, rhs);
+                let constant_folded = is_constant_folded(&node);
 
-                let shape = F::new(&ctx, &[node]).unwrap();
+                let shape = F::from_tree(&node);
                 let mut eval = F::new_point_eval();
                 let tape = shape.point_tape(Default::default());
 
@@ -686,16 +628,15 @@ where
     pub fn test_binary_imm_reg<C: CanonicalBinaryOp>() {
         let args = test_args();
 
-        let mut ctx = Context::new();
         let va = Var::new();
 
         let name = format!("{}(imm, reg)", C::NAME);
         for &lhs in args.iter() {
             for &rhs in args.iter() {
-                let node = C::build(&mut ctx, lhs, va);
-                let constant_folded = ctx.get_const(node).is_ok();
+                let node = C::build(lhs, va);
+                let constant_folded = is_constant_folded(&node);
 
-                let shape = F::new(&ctx, &[node]).unwrap();
+                let shape = F::from_tree(&node);
                 let mut eval = F::new_point_eval();
                 let tape = shape.point_tape(Default::default());
 
@@ -719,13 +660,10 @@ where
     }
 
     pub fn test_multi_output() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let y = ctx.y();
-        let a = ctx.min(x, y).unwrap();
-        let b = ctx.max(x, y).unwrap();
+        let a = Tree::x().min(Tree::y());
+        let b = Tree::x().max(Tree::y());
 
-        let shape = F::new(&ctx, &[a, b]).unwrap();
+        let shape = F::from_trees(&[a, b]);
         let mut eval = F::new_point_eval();
         let tape = shape.point_tape(Default::default());
         let vs = bind_xy(&tape);
@@ -736,15 +674,9 @@ where
     }
 
     pub fn test_multi_choice() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let y = ctx.y();
-        let z = ctx.z();
         // `min` sorts by index, so the ordering should be deterministic
-        let a = ctx.min(x, y).unwrap();
-        let b = ctx.min(z, a).unwrap();
-
-        let shape = F::new(&ctx, &[b]).unwrap();
+        let b = Tree::z().min(Tree::x().min(Tree::y()));
+        let shape = F::from_tree(&b);
         let mut eval = F::new_point_eval();
         let tape = shape.point_tape(Default::default());
         let vs = bind_xyz(&tape);

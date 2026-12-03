@@ -749,7 +749,8 @@ impl Context {
     /// Builds a node that returns the first node if the condition is not
     /// equal to zero, else returns the other node
     ///
-    /// The result is `a` if `condition != 0`, else the result is `b`.
+    /// In other words, the result is `a` if `condition != 0`, otherwise the
+    /// result is `b`.
     /// ```
     /// # let mut ctx = fidget_core::context::Context::new();
     /// let x = ctx.x();

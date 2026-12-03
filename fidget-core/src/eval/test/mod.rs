@@ -11,19 +11,17 @@ use crate::types::FloatExt;
 mod symbolic_deriv;
 
 use crate::{
-    context::{Context, IntoNode, Node},
+    context::{Context, Tree},
     eval::Tape,
     var::Var,
 };
 
 /// Builds a function which stresses the register allocator and function caller
-pub fn build_stress_fn(n: usize) -> (Context, Node) {
+pub fn build_stress_fn(n: usize) -> Tree {
     let mut inputs = vec![];
-    let mut ctx = Context::new();
-    let mut sum = ctx.constant(0.0);
-    let x = ctx.x();
-    let y = ctx.y();
-    let z = ctx.z();
+    let mut sum = Tree::constant(0.0);
+    let (x, y, z) = Tree::axes();
+    let axes = [x, y, z];
 
     // Build up the sum (x * 1) + (y * 2) + (z * 3) + (x * 4) + ...
     //
@@ -31,17 +29,17 @@ pub fn build_stress_fn(n: usize) -> (Context, Node) {
     // them afterwards (in reverse order), meaning their allocations must
     // persist beyond the sine.
     for i in 1..=n {
-        let d = ctx.mul(i as f32, [x, y, z][i % 3]).unwrap();
-        inputs.push(d);
-        sum = ctx.add(sum, d).unwrap();
+        let d = Tree::constant(i as f32) * axes[i % 3].clone();
+        inputs.push(d.clone());
+        sum += d;
     }
 
-    sum = ctx.sin(sum).unwrap();
+    sum = sum.sin();
     for i in inputs.into_iter().rev() {
-        sum = ctx.add(sum, i).unwrap();
+        sum += i;
     }
 
-    (ctx, sum)
+    sum
 }
 
 /// Pick a bunch of arguments, some of which are spicy
@@ -64,6 +62,23 @@ fn test_args_n(n: i64) -> Vec<f32> {
 
 fn test_args() -> Vec<f32> {
     test_args_n(32)
+}
+
+/// Checks whether the given tree is constant-folded
+fn is_constant_folded(t: &Tree) -> bool {
+    let mut ctx = Context::new();
+    let node = ctx.import(t);
+    ctx.get_const(node).is_ok()
+}
+
+/// Checks whether the given tree is a binary operation
+///
+/// This catches cases like `x*x` being optimized to `x**2` (which changes the
+/// interval result).
+fn is_binary_op(t: &Tree) -> bool {
+    let mut ctx = Context::new();
+    let node = ctx.import(t);
+    matches!(ctx.get_op(node).unwrap(), crate::context::Op::Unary(..))
 }
 
 fn bind_xy<T: Tape, V, G: Into<V>>(tape: &T) -> Box<dyn Fn(G, G) -> [V; 2]> {
@@ -101,7 +116,7 @@ fn bind_xyz<T: Tape, V, G: Into<V>>(
 /// Trait for canonical evaluation testing of unary operations
 pub trait CanonicalUnaryOp {
     const NAME: &'static str;
-    fn build(ctx: &mut Context, arg: Node) -> Node;
+    fn build<A: Into<Tree>>(t: A) -> Tree;
     fn eval_f32(arg: f32) -> f32;
 
     /// Returns true if there is a bidirectional discontinuity at a position
@@ -116,11 +131,7 @@ pub trait CanonicalUnaryOp {
 /// Trait for canonical evaluation testing of binary operations
 pub trait CanonicalBinaryOp {
     const NAME: &'static str;
-    fn build<A: IntoNode, B: IntoNode>(
-        ctx: &mut Context,
-        lhs: A,
-        rhs: B,
-    ) -> Node;
+    fn build<A: Into<Tree>, B: Into<Tree>>(lhs: A, rhs: B) -> Tree;
     fn eval(lhs: f32, rhs: f32) -> f32;
 
     /// Returns true if there is a bidirectional discontinuity at a position
@@ -133,12 +144,12 @@ pub trait CanonicalBinaryOp {
 }
 
 macro_rules! declare_canonical_unary {
-    (Context::$i:ident, |$a:ident| $t:expr, |$b:ident| $u:expr) => {
+    (Tree::$i:ident, |$a:ident| $t:expr, |$b:ident| $u:expr) => {
         pub struct $i;
         impl CanonicalUnaryOp for $i {
             const NAME: &'static str = stringify!($i);
-            fn build(ctx: &mut Context, arg: Node) -> Node {
-                Context::$i(ctx, arg).unwrap()
+            fn build<A: Into<Tree>>(arg: A) -> Tree {
+                Tree::$i(&(arg.into()))
             }
             fn eval_f32($a: f32) -> f32 {
                 $t
@@ -148,24 +159,20 @@ macro_rules! declare_canonical_unary {
             }
         }
     };
-    (Context::$i:ident, |$lhs:ident| $t:expr) => {
-        declare_canonical_unary!(Context::$i, |$lhs| $t, |_a| false);
+    (Tree::$i:ident, |$lhs:ident| $t:expr) => {
+        declare_canonical_unary!(Tree::$i, |$lhs| $t, |_a| false);
     };
 }
 
 macro_rules! declare_canonical_binary {
-    (Context::$i:ident, |$lhs:ident, $rhs:ident| $t:expr, |$lhs2:ident, $rhs2: ident| $d:expr) => {
+    (Tree::$i:ident, |$lhs:ident, $rhs:ident| $t:expr, |$lhs2:ident, $rhs2: ident| $d:expr) => {
         pub struct $i;
         impl CanonicalBinaryOp for $i {
             const NAME: &'static str = stringify!($i);
-            fn build<A: IntoNode, B: IntoNode>(
-                ctx: &mut Context,
-                lhs: A,
-                rhs: B,
-            ) -> Node {
-                let lhs = lhs.into_node(ctx).unwrap();
-                let rhs = rhs.into_node(ctx).unwrap();
-                Context::$i(ctx, lhs, rhs).unwrap()
+            fn build<A: Into<Tree>, B: Into<Tree>>(lhs: A, rhs: B) -> Tree {
+                let lhs = lhs.into();
+                let rhs = rhs.into();
+                Tree::$i(&lhs, rhs)
             }
             fn eval($lhs: f32, $rhs: f32) -> f32 {
                 $t
@@ -175,8 +182,8 @@ macro_rules! declare_canonical_binary {
             }
         }
     };
-    (Context::$i:ident, |$lhs:ident, $rhs:ident| $t:expr) => {
-        declare_canonical_binary!(Context::$i, |$lhs, $rhs| $t, |_a, _b| false);
+    (Tree::$i:ident, |$lhs:ident, $rhs:ident| $t:expr) => {
+        declare_canonical_binary!(Tree::$i, |$lhs, $rhs| $t, |_a, _b| false);
     };
 }
 
@@ -188,58 +195,54 @@ macro_rules! declare_canonical_binary {
 pub mod canonical {
     use super::*;
 
-    declare_canonical_unary!(Context::neg, |a| -a);
-    declare_canonical_unary!(Context::recip, |a| 1.0 / a);
-    declare_canonical_unary!(Context::abs, |a| a.abs());
-    declare_canonical_unary!(Context::sin, |a| a.sin());
-    declare_canonical_unary!(Context::cos, |a| a.cos());
-    declare_canonical_unary!(Context::tan, |a| a.tan());
-    declare_canonical_unary!(Context::asin, |a| a.asin());
-    declare_canonical_unary!(Context::acos, |a| a.acos());
-    declare_canonical_unary!(Context::atan, |a| a.atan());
-    declare_canonical_unary!(Context::exp, |a| a.exp());
-    declare_canonical_unary!(Context::ln, |a| a.ln());
-    declare_canonical_unary!(Context::square, |a| a * a);
-    declare_canonical_unary!(Context::sqrt, |a| a.sqrt());
-    declare_canonical_unary!(Context::floor, |a| a.floor());
-    declare_canonical_unary!(Context::ceil, |a| a.ceil());
-    declare_canonical_unary!(Context::round, |a| a.round());
-    declare_canonical_unary!(Context::not, |a| a.not(), |a| a == 0.0);
+    declare_canonical_unary!(Tree::neg, |a| -a);
+    declare_canonical_unary!(Tree::recip, |a| 1.0 / a);
+    declare_canonical_unary!(Tree::abs, |a| a.abs());
+    declare_canonical_unary!(Tree::sin, |a| a.sin());
+    declare_canonical_unary!(Tree::cos, |a| a.cos());
+    declare_canonical_unary!(Tree::tan, |a| a.tan());
+    declare_canonical_unary!(Tree::asin, |a| a.asin());
+    declare_canonical_unary!(Tree::acos, |a| a.acos());
+    declare_canonical_unary!(Tree::atan, |a| a.atan());
+    declare_canonical_unary!(Tree::exp, |a| a.exp());
+    declare_canonical_unary!(Tree::ln, |a| a.ln());
+    declare_canonical_unary!(Tree::square, |a| a * a);
+    declare_canonical_unary!(Tree::sqrt, |a| a.sqrt());
+    declare_canonical_unary!(Tree::floor, |a| a.floor());
+    declare_canonical_unary!(Tree::ceil, |a| a.ceil());
+    declare_canonical_unary!(Tree::round, |a| a.round());
+    declare_canonical_unary!(Tree::not, |a| a.not(), |a| a == 0.0);
     declare_canonical_unary!(
-        Context::rand,
+        Tree::rand,
         |a| a.rand(),
         |_a| true // always discontinuous, so ignore all gradients
     );
 
-    declare_canonical_binary!(Context::add, |a, b| a + b);
-    declare_canonical_binary!(Context::sub, |a, b| a - b);
-    declare_canonical_binary!(Context::mul, |a, b| a * b);
-    declare_canonical_binary!(Context::div, |a, b| a / b);
-    declare_canonical_binary!(Context::min, |a, b| a.min_choice(b).0);
-    declare_canonical_binary!(Context::max, |a, b| a.max_choice(b).0);
-    declare_canonical_binary!(Context::compare, |a, b| a.compare(b), |a, b| a
+    declare_canonical_binary!(Tree::add, |a, b| a + b);
+    declare_canonical_binary!(Tree::sub, |a, b| a - b);
+    declare_canonical_binary!(Tree::mul, |a, b| a * b);
+    declare_canonical_binary!(Tree::div, |a, b| a / b);
+    declare_canonical_binary!(Tree::min, |a, b| a.min_choice(b).0);
+    declare_canonical_binary!(Tree::max, |a, b| a.max_choice(b).0);
+    declare_canonical_binary!(Tree::compare, |a, b| a.compare(b), |a, b| a
         == b);
+    declare_canonical_binary!(Tree::modulo, |a, b| a.rem_euclid(b), |a, b| {
+        let v = a / b;
+        (v.round() - v).abs() < 1e-9
+    });
     declare_canonical_binary!(
-        Context::modulo,
-        |a, b| a.rem_euclid(b),
-        |a, b| {
-            let v = a / b;
-            (v.round() - v).abs() < 1e-9
-        }
-    );
-    declare_canonical_binary!(
-        Context::and,
+        Tree::and,
         |a, b| a.and_choice(b).0,
         |a, _b| a == 0.0 // discontinuity, because either side snaps to b
     );
     declare_canonical_binary!(
-        Context::or,
+        Tree::or,
         |a, b| a.or_choice(b).0,
         |a, _b| a == 0.0 // discontinuity, because either side snaps to a
     );
-    declare_canonical_binary!(Context::atan2, |y, x| y.atan2(x));
+    declare_canonical_binary!(Tree::atan2, |y, x| y.atan2(x));
     declare_canonical_binary!(
-        Context::mix,
+        Tree::mix,
         |a, b| a.mix(b),
         |_a, _b| true // always discontinuous
     );
