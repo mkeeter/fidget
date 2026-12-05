@@ -8,7 +8,7 @@ use super::{
     is_constant_folded, test_args,
 };
 use crate::{
-    context::{Context, Tree},
+    context::Tree,
     eval::{BulkEvaluator, Function, MathFunction, Tape},
     shape::{EzShape, MissingVar, Shape, ShapeBulkEvalError, ShapeVars},
     types::FloatExt,
@@ -178,15 +178,8 @@ impl<F: Function + MathFunction> TestFloatSlice<F> {
 
     pub fn test_f_shape_var() {
         let v = Var::new();
-        let mut ctx = Context::new();
-
-        let x = ctx.x();
-        let y = ctx.y();
-
-        let a = ctx.add(x, y).unwrap();
-        let a = ctx.add(a, v).unwrap();
-
-        let s = Shape::<F>::new(&ctx, a).unwrap();
+        let a = Tree::x() + Tree::y() + v;
+        let s = Shape::<F>::from(a);
 
         let mut eval = Shape::<F>::new_float_slice_eval();
         let tape = s.ez_float_slice_tape();
@@ -309,10 +302,7 @@ impl<F: Function + MathFunction> TestFloatSlice<F> {
     }
 
     pub fn test_f_multiple_outputs() {
-        let mut ctx = Context::new();
-        let rgb = [ctx.x(), ctx.y(), ctx.z()];
-
-        let f = F::new(&ctx, &rgb).unwrap();
+        let f = F::from_trees(&[Tree::x(), Tree::y(), Tree::z()]);
         let vars = f.vars();
         let tape = f.float_slice_tape(Default::default());
 
@@ -342,10 +332,7 @@ impl<F: Function + MathFunction> TestFloatSlice<F> {
     }
 
     pub fn test_f_multiple_const_outputs() {
-        let mut ctx = Context::new();
-        let rgb = [ctx.x(), ctx.constant(4.0), ctx.constant(5.0)];
-
-        let f = F::new(&ctx, &rgb).unwrap();
+        let f = F::from_trees(&[Tree::x(), 4.0.into(), 5.0.into()]);
         let vars = f.vars();
         let tape = f.float_slice_tape(Default::default());
 

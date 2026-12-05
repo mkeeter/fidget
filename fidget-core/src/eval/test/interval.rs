@@ -8,7 +8,7 @@ use super::{
     is_binary_op, is_constant_folded, test_args, test_args_n,
 };
 use crate::{
-    context::{Context, Tree},
+    context::Tree,
     eval::{Function, MathFunction, Tape, TracingEvaluator},
     shape::EzShape,
     types::FloatExt,
@@ -971,10 +971,7 @@ where
     }
 
     pub fn test_i_multiple_outputs() {
-        let mut ctx = Context::new();
-        let rgb = [ctx.x(), ctx.y(), ctx.z()];
-
-        let f = F::new(&ctx, &rgb).unwrap();
+        let f = F::from_trees(&[Tree::x(), Tree::y(), Tree::z()]);
         let vars = f.vars();
         let tape = f.interval_tape(Default::default());
 
