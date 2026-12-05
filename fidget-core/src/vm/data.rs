@@ -1,7 +1,7 @@
 //! General-purpose tapes for use during evaluation or further compilation
 use crate::{
     compiler::{RegOp, RegTape, RegisterAllocator, SsaOp, SsaTape},
-    context::{BadNode, Context, Node},
+    context::{BadNode, Context, Node, Tree},
     var::VarMap,
     vm::Choice,
 };
@@ -83,6 +83,16 @@ impl<const N: usize> VmData<N> {
             asm,
             vars: vars.into(),
         })
+    }
+
+    /// Builds a new tape from a [`Tree`]
+    pub fn from_tree(t: &Tree) -> Self {
+        let mut ctx = Context::new();
+        let root = ctx.import(t);
+        match Self::new(&ctx, &[root]) {
+            Ok(v) => v,
+            Err(BadNode) => unreachable!(), // not possible with Tree
+        }
     }
 
     /// Returns the length of the internal VM tape

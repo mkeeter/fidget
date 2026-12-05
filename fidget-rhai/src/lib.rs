@@ -334,24 +334,19 @@ impl FromDynamic for f32 {
 #[cfg(test)]
 mod test {
     use super::*;
-    use fidget_core::Context;
 
     #[test]
     fn test_eval() {
         let engine = engine();
-        let t = engine.eval("x + y").unwrap();
-        let mut ctx = Context::new();
-        let sum = ctx.import(&t);
-        assert_eq!(ctx.eval_xyz(sum, 1.0, 2.0, 0.0).unwrap(), 3.0);
+        let t: Tree = engine.eval("x + y").unwrap();
+        assert_eq!(t.eval_xyz(1.0, 2.0, 0.0).unwrap(), 3.0);
     }
 
     #[test]
     fn test_eval_multiline() {
         let engine = engine();
-        let t = engine.eval("let foo = x; foo + y").unwrap();
-        let mut ctx = Context::new();
-        let sum = ctx.import(&t);
-        assert_eq!(ctx.eval_xyz(sum, 1.0, 2.0, 0.0).unwrap(), 3.0);
+        let t: Tree = engine.eval("let foo = x; foo + y").unwrap();
+        assert_eq!(t.eval_xyz(1.0, 2.0, 0.0).unwrap(), 3.0);
     }
 
     #[test]
@@ -385,14 +380,12 @@ mod test {
         assert!((pi - std::f64::consts::PI).abs() < f64::EPSILON);
 
         // Test using constants in angular calculations
-        let t = engine
+        let t: Tree = engine
             .eval("let angle = PI / 4.0; x * cos(angle) + y * sin(angle)")
             .unwrap();
-        let mut ctx = Context::new();
-        let expr = ctx.import(&t);
 
         // Evaluate at (1, 1) - should be sqrt(2) since cos(π/4) = sin(π/4) = 1/√2
-        let result = ctx.eval_xyz(expr, 1.0, 1.0, 0.0).unwrap();
+        let result = t.eval_xyz(1.0, 1.0, 0.0).unwrap();
         let expected = std::f32::consts::SQRT_2;
         assert!((result - expected).abs() < 1e-10);
     }
