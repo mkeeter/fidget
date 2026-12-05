@@ -78,7 +78,7 @@ fn is_constant_folded(t: &Tree) -> bool {
 fn is_binary_op(t: &Tree) -> bool {
     let mut ctx = Context::new();
     let node = ctx.import(t);
-    matches!(ctx.get_op(node).unwrap(), crate::context::Op::Unary(..))
+    matches!(ctx.get_op(node).unwrap(), crate::context::Op::Binary(..))
 }
 
 fn bind_xy<T: Tape, V, G: Into<V>>(tape: &T) -> Box<dyn Fn(G, G) -> [V; 2]> {

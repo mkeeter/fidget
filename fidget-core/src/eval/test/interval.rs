@@ -1132,7 +1132,7 @@ where
         }
 
         for &lhs in args.iter() {
-            let node = C::build(va, vb);
+            let node = C::build(va, va);
 
             // Special-case for things like x * x, which get
             // optimized to x**2 (with a different interval result)
