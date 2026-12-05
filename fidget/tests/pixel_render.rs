@@ -1,6 +1,7 @@
 //! Integration test for rendering 2D images with both VM and JIT evaluators
 use fidget::{
     Context,
+    context::Tree,
     eval::{Function, MathFunction},
     gui::View2,
     raster::pixel::{RenderConfig, RenderSize},
@@ -277,17 +278,9 @@ fn check_quarter<F: Function + MathFunction + RenderHints>() {
 }
 
 fn check_circle_var<F: Function + MathFunction + RenderHints>() {
-    let mut ctx = Context::new();
-    let x = ctx.x();
-    let y = ctx.y();
-    let x2 = ctx.square(x).unwrap();
-    let y2 = ctx.square(y).unwrap();
-    let r2 = ctx.add(x2, y2).unwrap();
-    let r = ctx.sqrt(r2).unwrap();
     let v = Var::new();
-    let c = ctx.var(v);
-    let root = ctx.sub(r, c).unwrap();
-    let shape = Shape::<F>::new(&ctx, root).unwrap();
+    let root = (Tree::x().square() + Tree::y().square()).sqrt() - v;
+    let shape = Shape::<F>::from(&root);
     const EXPECTED_075: &str = "
             ................................
             ................................
@@ -372,9 +365,8 @@ fn check_circle_var<F: Function + MathFunction + RenderHints>() {
 }
 
 fn check_neg_infinity<F: Function + MathFunction + RenderHints>() {
-    let mut ctx = Context::new();
-    let root = ctx.constant(-f32::INFINITY);
-    let shape = Shape::<F>::new(&ctx, root).unwrap().try_into().unwrap();
+    let root = Tree::constant(-f32::INFINITY);
+    let shape = Shape::<F>::from(&root).try_into().unwrap();
 
     let cfg = RenderConfig {
         pixel_perfect: true,

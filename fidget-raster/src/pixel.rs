@@ -512,6 +512,7 @@ mod test {
     use super::*;
     use fidget_core::{
         Context,
+        context::Tree,
         shape::Shape,
         var::Var,
         vm::{VmFunction, VmShape},
@@ -537,12 +538,9 @@ mod test {
 
     #[test]
     fn shape_with_var() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
         let var = Var::new();
-        let v = ctx.var(var);
-        let s = ctx.sub(x, v).unwrap();
-        let shape = VmShape::new(&ctx, s).unwrap();
+        let s = Tree::x() - var;
+        let shape = VmShape::from(&s);
 
         let cfg = RenderConfig::from_size(64.into());
         let mut vars = ShapeVars::new();
@@ -553,9 +551,8 @@ mod test {
 
     #[test]
     fn render_config_z() {
-        let mut ctx = Context::new();
-        let z = ctx.z();
-        let shape = VmShape::new(&ctx, z).unwrap();
+        let z = Tree::z();
+        let shape = VmShape::from(&z);
 
         let out = RenderConfig {
             z: -1.0,

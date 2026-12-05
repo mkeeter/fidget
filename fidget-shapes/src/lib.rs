@@ -673,7 +673,6 @@ pub fn visit_shapes<V: ShapeVisitor>(visitor: &mut V) {
 mod test {
     use super::*;
     use crate::types::eval_default_fn;
-    use fidget_core::Context;
 
     #[test]
     fn circle_docstring() {
@@ -688,11 +687,9 @@ mod test {
             offset: Vec3::new(-1.0, 0.0, 0.0),
         }
         .into();
-        let mut ctx = Context::new();
-        let cm = ctx.import(&moved);
-        assert_eq!(ctx.eval_xyz(cm, 0.0, 0.0, 0.0).unwrap(), 1.0);
-        assert_eq!(ctx.eval_xyz(cm, 0.0, 1.0, 0.0).unwrap(), 1.0);
-        assert_eq!(ctx.eval_xyz(cm, -1.0, 0.0, 0.0).unwrap(), 0.0);
+        assert_eq!(moved.eval_xyz(0.0, 0.0, 0.0).unwrap(), 1.0);
+        assert_eq!(moved.eval_xyz(0.0, 1.0, 0.0).unwrap(), 1.0);
+        assert_eq!(moved.eval_xyz(-1.0, 0.0, 0.0).unwrap(), 0.0);
 
         let rotated: Tree = RotateZ {
             shape: moved,
@@ -700,10 +697,9 @@ mod test {
             center: Vec3::new(0.0, 0.0, 0.0),
         }
         .into();
-        let cr = ctx.import(&rotated);
-        assert_eq!(ctx.eval_xyz(cr, 0.0, 0.0, 0.0).unwrap(), 1.0);
-        assert_eq!(ctx.eval_xyz(cr, 0.0, -1.0, 0.0).unwrap(), 0.0);
-        assert_eq!(ctx.eval_xyz(cr, 0.0, 1.0, 0.0).unwrap(), 2.0);
+        assert_eq!(rotated.eval_xyz(0.0, 0.0, 0.0).unwrap(), 1.0);
+        assert_eq!(rotated.eval_xyz(0.0, -1.0, 0.0).unwrap(), 0.0);
+        assert_eq!(rotated.eval_xyz(0.0, 1.0, 0.0).unwrap(), 2.0);
     }
 
     #[test]
@@ -844,19 +840,18 @@ mod test {
             radius: 1.0,
             offset: 0.0,
         };
-        let mut ctx = Context::new();
-        let c = ctx.import(&c.into());
-        let r = ctx.import(&r.into());
+        let c = Tree::from(c);
+        let r = Tree::from(r);
 
         // Check the three repetitions closest to the center
         for i in 0..=1000 {
             let x = (i as f32 / 1000.0) - (1000.0 - i as f32) / 1000.0;
-            let vc = ctx.eval_xyz(c, x, 0.0, 0.0).unwrap();
-            let err = (vc - ctx.eval_xyz(r, x, 0.0, 0.0).unwrap()).abs();
+            let vc = c.eval_xyz(x, 0.0, 0.0).unwrap();
+            let err = (vc - r.eval_xyz(x, 0.0, 0.0).unwrap()).abs();
             assert!(err < 1e-6, "bad err {err} at {x}");
-            let err = (vc - ctx.eval_xyz(r, x + 2.0, 0.0, 0.0).unwrap()).abs();
+            let err = (vc - r.eval_xyz(x + 2.0, 0.0, 0.0).unwrap()).abs();
             assert!(err < 1e-6, "bad err {err} at {x} (+1)");
-            let err = (vc - ctx.eval_xyz(r, x - 2.0, 0.0, 0.0).unwrap()).abs();
+            let err = (vc - r.eval_xyz(x - 2.0, 0.0, 0.0).unwrap()).abs();
             assert!(err < 1e-6, "bad err {err} at {x} (-1)");
         }
 
@@ -870,20 +865,19 @@ mod test {
             radius: 0.75,
             offset: 1.0,
         };
-        let mut ctx = Context::new();
-        let c = ctx.import(&c.into());
-        let r = ctx.import(&r.into());
+        let c = Tree::from(c);
+        let r = Tree::from(r);
 
         // Check the three repetitions closest to the center
         for i in 0..=1000 {
             let x = 0.75 * ((i as f32 / 1000.0) - (1000.0 - i as f32) / 1000.0)
                 + 1.0;
-            let vc = ctx.eval_xyz(c, x, 0.0, 0.0).unwrap();
-            let err = (vc - ctx.eval_xyz(r, x, 0.0, 0.0).unwrap()).abs();
+            let vc = c.eval_xyz(x, 0.0, 0.0).unwrap();
+            let err = (vc - r.eval_xyz(x, 0.0, 0.0).unwrap()).abs();
             assert!(err < 1e-6, "bad err {err} at {x}");
-            let err = (vc - ctx.eval_xyz(r, x + 1.5, 0.0, 0.0).unwrap()).abs();
+            let err = (vc - r.eval_xyz(x + 1.5, 0.0, 0.0).unwrap()).abs();
             assert!(err < 1e-6, "bad err {err} at {x} (+1)");
-            let err = (vc - ctx.eval_xyz(r, x - 1.5, 0.0, 0.0).unwrap()).abs();
+            let err = (vc - r.eval_xyz(x - 1.5, 0.0, 0.0).unwrap()).abs();
             assert!(err < 1e-6, "bad err {err} at {x} (-1)");
         }
     }
