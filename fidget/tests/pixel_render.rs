@@ -1,6 +1,5 @@
 //! Integration test for rendering 2D images with both VM and JIT evaluators
 use fidget::{
-    Context,
     context::Tree,
     eval::{Function, MathFunction},
     gui::View2,
@@ -70,8 +69,8 @@ impl Cfg {
 }
 
 fn check_hi<F: Function + MathFunction + RenderHints>() {
-    let (ctx, root) = Context::from_text(HI.as_bytes()).unwrap();
-    let shape = Shape::<F>::new(&ctx, root).unwrap();
+    let tree = Tree::from_text(HI.as_bytes()).unwrap();
+    let shape = Shape::<F>::from(&tree);
     const EXPECTED: &str = "
             .................#..............
             .................#..............
@@ -109,8 +108,8 @@ fn check_hi<F: Function + MathFunction + RenderHints>() {
 }
 
 fn check_hi_wide<F: Function + MathFunction + RenderHints>() {
-    let (ctx, root) = Context::from_text(HI.as_bytes()).unwrap();
-    let shape = Shape::<F>::new(&ctx, root).unwrap();
+    let tree = Tree::from_text(HI.as_bytes()).unwrap();
+    let shape = Shape::<F>::from(&tree);
     const EXPECTED: &str = "
             .................................#..............................
             .................................#..............................
@@ -152,8 +151,8 @@ fn check_hi_wide<F: Function + MathFunction + RenderHints>() {
 }
 
 fn check_hi_transformed<F: Function + MathFunction + RenderHints>() {
-    let (ctx, root) = Context::from_text(HI.as_bytes()).unwrap();
-    let shape = Shape::<F>::new(&ctx, root).unwrap();
+    let tree = Tree::from_text(HI.as_bytes()).unwrap();
+    let shape = Shape::<F>::from(&tree);
     let mut mat = nalgebra::Matrix3::<f32>::identity();
     mat.prepend_translation_mut(&nalgebra::Vector2::new(0.5, 0.5));
     mat.prepend_scaling_mut(0.5);
@@ -194,8 +193,8 @@ fn check_hi_transformed<F: Function + MathFunction + RenderHints>() {
 }
 
 fn check_hi_bounded<F: Function + MathFunction + RenderHints>() {
-    let (ctx, root) = Context::from_text(HI.as_bytes()).unwrap();
-    let shape = Shape::<F>::new(&ctx, root).unwrap();
+    let tree = Tree::from_text(HI.as_bytes()).unwrap();
+    let shape = Shape::<F>::from(&tree);
     const EXPECTED: &str = "
             .###............................
             .###............................
@@ -239,8 +238,8 @@ fn check_hi_bounded<F: Function + MathFunction + RenderHints>() {
 }
 
 fn check_quarter<F: Function + MathFunction + RenderHints>() {
-    let (ctx, root) = Context::from_text(QUARTER.as_bytes()).unwrap();
-    let shape = Shape::<F>::new(&ctx, root).unwrap();
+    let tree = Tree::from_text(QUARTER.as_bytes()).unwrap();
+    let shape = Shape::<F>::from(&tree);
     const EXPECTED: &str = "
             ................................
             ................................

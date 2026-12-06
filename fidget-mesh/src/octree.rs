@@ -1040,7 +1040,7 @@ mod test {
     use super::*;
     use crate::types::{Edge, X, Y, Z};
     use fidget_core::{
-        context::{Context, Tree},
+        context::Tree,
         render::ThreadPool,
         shape::EzShape,
         var::Var,
@@ -1473,11 +1473,13 @@ mod test {
         }
     }
 
+    const COLONNADE: &str = include_str!("../../models/colonnade.vm");
+    const BEAR: &str = include_str!("../../models/bear.vm");
+
     #[test]
     fn test_colonnade_manifold() {
-        const COLONNADE: &str = include_str!("../../models/colonnade.vm");
-        let (ctx, root) = Context::from_text(COLONNADE.as_bytes()).unwrap();
-        let tape = VmShape::new(&ctx, root).unwrap();
+        let root = Tree::from_text(COLONNADE.as_bytes()).unwrap();
+        let tape = VmShape::from(&root);
         let shape = tape.try_into().unwrap();
 
         for threads in [None, Some(&ThreadPool::Global)] {
@@ -1500,9 +1502,8 @@ mod test {
 
     #[test]
     fn colonnade_bounds() {
-        const COLONNADE: &str = include_str!("../../models/colonnade.vm");
-        let (ctx, root) = Context::from_text(COLONNADE.as_bytes()).unwrap();
-        let tape = VmShape::new(&ctx, root).unwrap();
+        let root = Tree::from_text(COLONNADE.as_bytes()).unwrap();
+        let tape = VmShape::from(&root);
         let shape = tape.try_into().unwrap();
 
         for threads in [None, Some(&ThreadPool::Global)] {
@@ -1530,9 +1531,8 @@ mod test {
 
     #[test]
     fn bear_bounds() {
-        const COLONNADE: &str = include_str!("../../models/bear.vm");
-        let (ctx, root) = Context::from_text(COLONNADE.as_bytes()).unwrap();
-        let tape = VmShape::new(&ctx, root).unwrap();
+        let root = Tree::from_text(BEAR.as_bytes()).unwrap();
+        let tape = VmShape::from(&root);
         let shape = tape.try_into().unwrap();
 
         for threads in [None, Some(&ThreadPool::Global)] {

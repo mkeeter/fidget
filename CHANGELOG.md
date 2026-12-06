@@ -36,6 +36,8 @@ In this release, I rewrote the whole GPU API again!  Sorry!
 - Add `From<&Tree>` for `MathFunction` (to complement `From<Tree>`)
 - Add `MathFunction::from_tree` and `MathFunction::from_trees` helper functions,
   with a reasonable default implementation
+- Add `Tree::from_text` to match `Context::from_text`, and switch to using it in
+  many test functions
 
 ## `fidget-wgpu` changes
 The overarching theme here is a single `trait Context`, which is used for all of

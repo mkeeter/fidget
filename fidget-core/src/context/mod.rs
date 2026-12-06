@@ -1495,7 +1495,7 @@ impl Context {
 #[error("node is not present in this `Context`")]
 pub struct BadNode;
 
-/// Error type for [`Context::from_text`]
+/// Error type for [`Context::from_text`] and [`Tree::from_text`]
 #[derive(thiserror::Error, Debug)]
 pub enum ParseError {
     /// Unknown opcode {0}

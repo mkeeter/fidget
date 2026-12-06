@@ -4,9 +4,9 @@ use std::hint::black_box;
 const COLONNADE: &str = include_str!("../../models/colonnade.vm");
 
 pub fn colonnade_voxel_exemplary(c: &mut Criterion) {
-    let (ctx, root) = fidget::Context::from_text(COLONNADE.as_bytes()).unwrap();
+    let tree = fidget::context::Tree::from_text(COLONNADE.as_bytes()).unwrap();
     let vars = Default::default();
-    let shape_vm = &fidget::vm::VmShape::new(&ctx, root).unwrap();
+    let shape_vm = &fidget::vm::VmShape::from(&tree);
     let shape_vm = shape_vm.bind(&vars).unwrap();
 
     let mut group = c.benchmark_group("colonnade-voxel-exemplary");

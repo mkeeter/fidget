@@ -511,7 +511,6 @@ pub fn render<F: Function + RenderHints>(
 mod test {
     use super::*;
     use fidget_core::{
-        Context,
         context::Tree,
         shape::Shape,
         var::Var,
@@ -523,9 +522,8 @@ mod test {
 
     #[test]
     fn render2d_cancel() {
-        let (ctx, root) = Context::from_text(HI.as_bytes()).unwrap();
-        let shape = Shape::<VmFunction>::new(&ctx, root)
-            .unwrap()
+        let root = Tree::from_text(HI.as_bytes()).unwrap();
+        let shape = Shape::<VmFunction>::from(&root)
             .try_into()
             .expect("no vars");
 
