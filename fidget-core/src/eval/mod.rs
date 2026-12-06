@@ -1,6 +1,6 @@
 //! Traits and data structures for function evaluation
 use crate::{
-    context::{BadNode, Context, Node},
+    context::{BadNode, Context, Node, Tree},
     types::{Grad, Interval},
     var::VarMap,
     vm::BadTrace,
@@ -205,4 +205,22 @@ pub trait MathFunction: Function {
     fn new(ctx: &Context, nodes: &[Node]) -> Result<Self, BadNode>
     where
         Self: Sized;
+
+    /// Builds a new math function from a [`Tree`]
+    ///
+    /// This is infallible because trees are always valid
+    fn from_tree(t: &Tree) -> Self {
+        let mut ctx = Context::new();
+        let node = ctx.import(t);
+        Self::new(&ctx, &[node]).unwrap()
+    }
+
+    /// Builds a new math function from a list of [`Tree`]
+    ///
+    /// This is infallible because trees are always valid
+    fn from_trees(t: &[Tree]) -> Self {
+        let mut ctx = Context::new();
+        let nodes = t.iter().map(|t| ctx.import(t)).collect::<Vec<_>>();
+        Self::new(&ctx, &nodes).unwrap()
+    }
 }

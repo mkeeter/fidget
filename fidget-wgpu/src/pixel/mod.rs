@@ -115,9 +115,7 @@ mod test {
     #[test]
     fn pixel_pipeline() {
         crate::require_gpu!();
-
-        let (x, y, _z) = Tree::axes();
-        let circle = (x.square() + y.square()).sqrt() - Tree::constant(0.5);
+        let circle = (Tree::x().square() + Tree::y().square()).sqrt() - 0.5;
 
         // Test a variety of image sizes for correctness
         for image_size in [

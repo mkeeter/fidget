@@ -1,6 +1,9 @@
 //! Context-free math trees
 use super::op::{BinaryOpcode, UnaryOpcode};
-use crate::{context::NotAVar, var::Var};
+use crate::{
+    context::{EvalError, NotAVar},
+    var::Var,
+};
 use ordered_float::OrderedFloat;
 use std::{
     cmp::Ordering,
@@ -387,6 +390,38 @@ impl Tree {
         ctx.deriv(node, v).and_then(|d| ctx.export(d)).unwrap()
     }
 
+    /// Evaluates the given node with the provided values for X, Y, and Z.
+    ///
+    /// This is extremely inefficient; consider converting the node into a
+    /// [`Shape`](crate::shape::Shape) and using its evaluators instead.
+    ///
+    /// ```
+    /// # use fidget_core::context::Tree;
+    /// let op = Tree::x() * Tree::y() / Tree::z();
+    /// let v = op.eval_xyz(3.0, 5.0, 2.0).unwrap();
+    /// assert_eq!(v, 7.5); // (3.0 * 5.0) / 2.0
+    /// ```
+    pub fn eval_xyz(&self, x: f32, y: f32, z: f32) -> Result<f32, EvalError> {
+        let mut ctx = crate::Context::new();
+        let node = ctx.import(self);
+        ctx.eval_xyz(node, x, y, z)
+    }
+
+    /// Builds a node that returns the first node if this tree is not
+    /// equal to zero, else returns the other node
+    ///
+    /// In other words, the result is `a` if `condition != 0`, otherwise the
+    /// result is `b`.
+    pub fn if_nonzero_else<A: Into<Tree>, B: Into<Tree>>(
+        &self,
+        a: A,
+        b: B,
+    ) -> Tree {
+        let lhs = self.and(a);
+        let rhs = self.not().and(b);
+        lhs.or(rhs)
+    }
+
     /// Raises this tree to the power of an integer using exponentiation by squaring
     pub fn pow(&self, mut n: i64) -> Self {
         // TODO should this also be in `Context`?
@@ -467,6 +502,18 @@ impl Tree {
     }
     pub fn min<T: Into<Tree>>(&self, other: T) -> Self {
         Self::op_binary(self.clone(), other.into(), BinaryOpcode::Min)
+    }
+    pub fn add<T: Into<Tree>>(&self, other: T) -> Self {
+        Self::op_binary(self.clone(), other.into(), BinaryOpcode::Add)
+    }
+    pub fn sub<T: Into<Tree>>(&self, other: T) -> Self {
+        Self::op_binary(self.clone(), other.into(), BinaryOpcode::Sub)
+    }
+    pub fn mul<T: Into<Tree>>(&self, other: T) -> Self {
+        Self::op_binary(self.clone(), other.into(), BinaryOpcode::Mul)
+    }
+    pub fn div<T: Into<Tree>>(&self, other: T) -> Self {
+        Self::op_binary(self.clone(), other.into(), BinaryOpcode::Div)
     }
     pub fn compare<T: Into<Tree>>(&self, other: T) -> Self {
         Self::op_binary(self.clone(), other.into(), BinaryOpcode::Compare)

@@ -1,6 +1,6 @@
 use super::{CanonicalBinaryOp, CanonicalUnaryOp, test_args};
 use crate::{
-    context::Context,
+    context::Tree,
     eval::{BulkEvaluator, Function, MathFunction},
     types::Grad,
     var::Var,
@@ -14,15 +14,14 @@ impl TestSymbolicDerivs {
     pub fn test_unary<C: CanonicalUnaryOp>() {
         let args = test_args();
 
-        let mut ctx = Context::new();
-        let v = ctx.var(Var::new());
-        let node = C::build(&mut ctx, v);
-        let shape = VmFunction::new(&ctx, &[node]).unwrap();
+        let v = Var::new();
+        let node = C::build(Tree::from(v));
+        let shape = VmFunction::from_tree(&node);
         let tape = shape.grad_slice_tape(Default::default());
         let mut eval = VmFunction::new_grad_slice_eval();
 
-        let node_deriv = ctx.deriv(node, ctx.get_var(v).unwrap()).unwrap();
-        let shape_deriv = VmFunction::new(&ctx, &[node_deriv]).unwrap();
+        let node_deriv = node.deriv(v);
+        let shape_deriv = VmFunction::from_tree(&node_deriv);
         let tape_deriv = shape_deriv.float_slice_tape(Default::default());
         let mut eval_deriv = VmFunction::new_float_slice_eval();
 
@@ -54,25 +53,22 @@ impl TestSymbolicDerivs {
     pub fn test_binary<C: CanonicalBinaryOp>() {
         let args = test_args();
 
-        let mut ctx = Context::new();
         let va = Var::new();
         let vb = Var::new();
-        let a = ctx.var(va);
-        let b = ctx.var(vb);
 
         let mut eval = VmFunction::new_grad_slice_eval();
         let mut eval_deriv = VmFunction::new_float_slice_eval();
 
-        let node = C::build(&mut ctx, a, b);
-        let shape = VmFunction::new(&ctx, &[node]).unwrap();
+        let node = C::build(va, vb);
+        let shape = VmFunction::from_tree(&node);
         let tape = shape.grad_slice_tape(Default::default());
 
-        let node_a_deriv = ctx.deriv(node, va).unwrap();
-        let shape_a_deriv = VmFunction::new(&ctx, &[node_a_deriv]).unwrap();
+        let node_a_deriv = node.deriv(va);
+        let shape_a_deriv = VmFunction::from_tree(&node_a_deriv);
         let tape_a_deriv = shape_a_deriv.float_slice_tape(Default::default());
 
-        let node_b_deriv = ctx.deriv(node, vb).unwrap();
-        let shape_b_deriv = VmFunction::new(&ctx, &[node_b_deriv]).unwrap();
+        let node_b_deriv = node.deriv(vb);
+        let shape_b_deriv = VmFunction::from_tree(&node_b_deriv);
         let tape_b_deriv = shape_b_deriv.float_slice_tape(Default::default());
 
         for rot in 0..args.len() {

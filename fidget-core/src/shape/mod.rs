@@ -351,6 +351,15 @@ impl<F: MathFunction> From<Tree> for Shape<F> {
     }
 }
 
+/// Converts a [`Tree`] reference to a [`Shape`] with the default axes
+impl<'a, F: MathFunction> From<&'a Tree> for Shape<F> {
+    fn from(t: &'a Tree) -> Self {
+        let mut ctx = Context::new();
+        let node = ctx.import(t);
+        Self::new(&ctx, node).unwrap()
+    }
+}
+
 /// Wrapper around a single-output function tape
 #[derive(Clone)]
 pub struct ShapeTape<T> {

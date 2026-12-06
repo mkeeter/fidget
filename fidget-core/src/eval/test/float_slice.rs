@@ -4,10 +4,11 @@
 //! for such evaluators; otherwise, the module has no public exports.
 
 use super::{
-    CanonicalBinaryOp, CanonicalUnaryOp, bind_xyz, build_stress_fn, test_args,
+    CanonicalBinaryOp, CanonicalUnaryOp, bind_xyz, build_stress_fn,
+    is_constant_folded, test_args,
 };
 use crate::{
-    context::Context,
+    context::Tree,
     eval::{BulkEvaluator, Function, MathFunction, Tape},
     shape::{EzShape, MissingVar, Shape, ShapeBulkEvalError, ShapeVars},
     types::FloatExt,
@@ -19,12 +20,11 @@ pub struct TestFloatSlice<F>(std::marker::PhantomData<*const F>);
 
 impl<F: Function + MathFunction> TestFloatSlice<F> {
     pub fn test_give_take() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let x1 = ctx.add(x, 1.0).unwrap();
+        let x = Tree::x();
+        let x1 = x.clone() + 1.0;
 
-        let shape_x = F::new(&ctx, &[x]).unwrap();
-        let shape_x1 = F::new(&ctx, &[x1]).unwrap();
+        let shape_x = F::from_tree(&x);
+        let shape_x1 = F::from_tree(&x1);
 
         // This is a fuzz test for icache issues
         let mut eval = F::new_float_slice_eval();
@@ -47,12 +47,11 @@ impl<F: Function + MathFunction> TestFloatSlice<F> {
     }
 
     pub fn test_vectorized() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let y = ctx.y();
+        let x = Tree::x();
+        let y = Tree::y();
 
         let mut eval = F::new_float_slice_eval();
-        let shape = F::new(&ctx, &[x]).unwrap();
+        let shape = F::from_tree(&x);
         let tape = shape.float_slice_tape(Default::default());
         let out = eval
             .eval(&tape, &[[0.0, 1.0, 2.0, 3.0].as_slice()])
@@ -75,8 +74,8 @@ impl<F: Function + MathFunction> TestFloatSlice<F> {
             .unwrap();
         assert_eq!(&out[0], [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]);
 
-        let mul = ctx.mul(y, 2.0).unwrap();
-        let shape = F::new(&ctx, &[mul]).unwrap();
+        let mul = y * 2.0;
+        let shape = F::from_tree(&mul);
         let tape = shape.float_slice_tape(Default::default());
         let out = eval
             .eval(&tape, &[[3.0, 2.0, 1.0, 0.0].as_slice()])
@@ -93,11 +92,10 @@ impl<F: Function + MathFunction> TestFloatSlice<F> {
     }
 
     pub fn test_f_sin() {
-        let mut ctx = Context::new();
-        let a = ctx.x();
-        let b = ctx.sin(a).unwrap();
+        let a = Tree::x();
+        let b = a.sin();
 
-        let shape = F::new(&ctx, &[b]).unwrap();
+        let shape = F::from_tree(&b);
         let mut eval = F::new_float_slice_eval();
         let tape = shape.float_slice_tape(Default::default());
 
@@ -109,11 +107,10 @@ impl<F: Function + MathFunction> TestFloatSlice<F> {
     }
 
     pub fn test_f_rand() {
-        let mut ctx = Context::new();
-        let a = ctx.x();
-        let b = ctx.rand(a).unwrap();
+        let a = Tree::x();
+        let b = a.rand();
 
-        let shape = F::new(&ctx, &[b]).unwrap();
+        let shape = F::from_tree(&b);
         let mut eval = F::new_float_slice_eval();
         let tape = shape.float_slice_tape(Default::default());
 
@@ -125,12 +122,11 @@ impl<F: Function + MathFunction> TestFloatSlice<F> {
     }
 
     pub fn test_f_mix() {
-        let mut ctx = Context::new();
-        let a = ctx.x();
-        let b = ctx.y();
-        let mix = ctx.mix(a, b).unwrap();
+        let a = Tree::x();
+        let b = Tree::y();
+        let mix = a.clone().mix(b);
 
-        let shape = F::new(&ctx, &[mix]).unwrap();
+        let shape = F::from_tree(&mix);
         let mut eval = F::new_float_slice_eval();
         let tape = shape.float_slice_tape(Default::default());
 
@@ -142,9 +138,8 @@ impl<F: Function + MathFunction> TestFloatSlice<F> {
         );
 
         // Test mix(reg, imm) and mix(imm, reg)
-        let n = ctx.constant(5.0);
-        let mix = ctx.mix(a, n).unwrap();
-        let shape = F::new(&ctx, &[mix]).unwrap();
+        let mix = a.mix(5.0);
+        let shape = F::from_tree(&mix);
         let mut eval = F::new_float_slice_eval();
         let tape = shape.float_slice_tape(Default::default());
         assert_eq!(
@@ -152,9 +147,8 @@ impl<F: Function + MathFunction> TestFloatSlice<F> {
             [0.0.mix(5.0), 1.0.mix(5.0)]
         );
 
-        let n = ctx.constant(5.0);
-        let mix = ctx.mix(n, a).unwrap();
-        let shape = F::new(&ctx, &[mix]).unwrap();
+        let mix = Tree::constant(5.0).mix(Tree::x());
+        let shape = F::from_tree(&mix);
         let mut eval = F::new_float_slice_eval();
         let tape = shape.float_slice_tape(Default::default());
         assert_eq!(
@@ -163,9 +157,8 @@ impl<F: Function + MathFunction> TestFloatSlice<F> {
         );
 
         // Test mix(reg, imm) and mix(imm, reg) with NAN
-        let n = ctx.constant(f32::NAN);
-        let mix = ctx.mix(a, n).unwrap();
-        let shape = F::new(&ctx, &[mix]).unwrap();
+        let mix = Tree::x().mix(f32::NAN);
+        let shape = F::from_tree(&mix);
         let mut eval = F::new_float_slice_eval();
         let tape = shape.float_slice_tape(Default::default());
         assert_eq!(
@@ -173,8 +166,8 @@ impl<F: Function + MathFunction> TestFloatSlice<F> {
             [0.0.mix(f32::NAN), 1.0.mix(f32::NAN)]
         );
 
-        let mix = ctx.mix(n, a).unwrap();
-        let shape = F::new(&ctx, &[mix]).unwrap();
+        let mix = Tree::constant(f32::NAN).mix(Tree::x());
+        let shape = F::from_tree(&mix);
         let mut eval = F::new_float_slice_eval();
         let tape = shape.float_slice_tape(Default::default());
         assert_eq!(
@@ -185,15 +178,8 @@ impl<F: Function + MathFunction> TestFloatSlice<F> {
 
     pub fn test_f_shape_var() {
         let v = Var::new();
-        let mut ctx = Context::new();
-
-        let x = ctx.x();
-        let y = ctx.y();
-
-        let a = ctx.add(x, y).unwrap();
-        let a = ctx.add(a, v).unwrap();
-
-        let s = Shape::<F>::new(&ctx, a).unwrap();
+        let a = Tree::x() + Tree::y() + v;
+        let s = Shape::<F>::from(a);
 
         let mut eval = Shape::<F>::new_float_slice_eval();
         let tape = s.ez_float_slice_tape();
@@ -263,7 +249,7 @@ impl<F: Function + MathFunction> TestFloatSlice<F> {
     }
 
     pub fn test_f_stress_n(depth: usize) {
-        let (ctx, node) = build_stress_fn(depth);
+        let node = build_stress_fn(depth);
 
         // Pick an input slice that's guaranteed to be > 1 SIMD register
         let args = (0..32).map(|i| i as f32 / 32f32).collect::<Vec<f32>>();
@@ -273,7 +259,7 @@ impl<F: Function + MathFunction> TestFloatSlice<F> {
         let z: Vec<f32> =
             args[2..].iter().chain(&args[0..2]).cloned().collect();
 
-        let shape = F::new(&ctx, &[node]).unwrap();
+        let shape = F::from_tree(&node);
         let mut eval = F::new_float_slice_eval();
         let tape = shape.float_slice_tape(Default::default());
 
@@ -281,7 +267,7 @@ impl<F: Function + MathFunction> TestFloatSlice<F> {
         let out = eval.eval(&tape, &vs(&x, &y, &z)).unwrap();
 
         for (i, v) in out[0].iter().cloned().enumerate() {
-            let q = ctx.eval_xyz(node, x[i], y[i], z[i]).unwrap();
+            let q = node.eval_xyz(x[i], y[i], z[i]).unwrap();
             let err = (v - q).abs();
             assert!(
                 err < 1e-2, // generous error bounds, for the 512-op case
@@ -297,7 +283,7 @@ impl<F: Function + MathFunction> TestFloatSlice<F> {
         // that S is also a VmShape, but this comparison isn't particularly
         // expensive, so we'll do it regardless.
         use crate::vm::VmShape;
-        let shape = VmShape::new(&ctx, node).unwrap();
+        let shape = VmShape::from(&node);
         let mut eval = VmShape::new_float_slice_eval();
         let tape = shape.ez_float_slice_tape();
 
@@ -316,10 +302,7 @@ impl<F: Function + MathFunction> TestFloatSlice<F> {
     }
 
     pub fn test_f_multiple_outputs() {
-        let mut ctx = Context::new();
-        let rgb = [ctx.x(), ctx.y(), ctx.z()];
-
-        let f = F::new(&ctx, &rgb).unwrap();
+        let f = F::from_trees(&[Tree::x(), Tree::y(), Tree::z()]);
         let vars = f.vars();
         let tape = f.float_slice_tape(Default::default());
 
@@ -349,10 +332,7 @@ impl<F: Function + MathFunction> TestFloatSlice<F> {
     }
 
     pub fn test_f_multiple_const_outputs() {
-        let mut ctx = Context::new();
-        let rgb = [ctx.x(), ctx.constant(4.0), ctx.constant(5.0)];
-
-        let f = F::new(&ctx, &rgb).unwrap();
+        let f = F::from_trees(&[Tree::x(), 4.0.into(), 5.0.into()]);
         let vars = f.vars();
         let tape = f.float_slice_tape(Default::default());
 
@@ -390,13 +370,10 @@ impl<F: Function + MathFunction> TestFloatSlice<F> {
 
     pub fn test_unary<C: CanonicalUnaryOp>() {
         let args = test_args();
+        let v = Var::new();
+        let node = C::build(v);
 
-        let mut ctx = Context::new();
-        let v = ctx.var(Var::new());
-
-        let node = C::build(&mut ctx, v);
-
-        let shape = F::new(&ctx, &[node]).unwrap();
+        let shape = F::from_tree(&node);
         let mut eval = F::new_float_slice_eval();
         let tape = shape.float_slice_tape(Default::default());
 
@@ -433,19 +410,16 @@ impl<F: Function + MathFunction> TestFloatSlice<F> {
 
     pub fn test_binary_reg_reg<C: CanonicalBinaryOp>() {
         let args = test_args();
-
-        let mut ctx = Context::new();
         let va = Var::new();
         let vb = Var::new();
-
         let name = format!("{}(reg, reg)", C::NAME);
         for rot in 0..args.len() {
             let mut rgsa = args.clone();
             rgsa.rotate_left(rot);
-            let node = C::build(&mut ctx, va, vb);
-            let constant_folded = ctx.get_const(node).is_ok();
+            let node = C::build(va, vb);
+            let constant_folded = is_constant_folded(&node);
 
-            let shape = F::new(&ctx, &[node]).unwrap();
+            let shape = F::from_tree(&node);
             let mut eval = F::new_float_slice_eval();
             let tape = shape.float_slice_tape(Default::default());
             let vars = tape.vars();
@@ -472,19 +446,16 @@ impl<F: Function + MathFunction> TestFloatSlice<F> {
 
     fn test_binary_reg_imm<C: CanonicalBinaryOp>() {
         let args = test_args();
-
-        let mut ctx = Context::new();
         let va = Var::new();
-
         let name = format!("{}(reg, imm)", C::NAME);
         for rot in 0..args.len() {
             let mut args = args.clone();
             args.rotate_left(rot);
             for rhs in args.iter() {
-                let node = C::build(&mut ctx, va, *rhs);
-                let constant_folded = ctx.get_const(node).is_ok();
+                let node = C::build(va, *rhs);
+                let constant_folded = is_constant_folded(&node);
 
-                let shape = F::new(&ctx, &[node]).unwrap();
+                let shape = F::from_tree(&node);
                 let mut eval = F::new_float_slice_eval();
                 let tape = shape.float_slice_tape(Default::default());
 
@@ -504,19 +475,16 @@ impl<F: Function + MathFunction> TestFloatSlice<F> {
 
     fn test_binary_imm_reg<C: CanonicalBinaryOp>() {
         let args = test_args();
-
-        let mut ctx = Context::new();
         let va = Var::new();
-
         let name = format!("{}(imm, reg)", C::NAME);
         for rot in 0..args.len() {
             let mut args = args.clone();
             args.rotate_left(rot);
             for lhs in args.iter() {
-                let node = C::build(&mut ctx, *lhs, va);
-                let constant_folded = ctx.get_const(node).is_ok();
+                let node = C::build(*lhs, va);
+                let constant_folded = is_constant_folded(&node);
 
-                let shape = F::new(&ctx, &[node]).unwrap();
+                let shape = F::from_tree(&node);
                 let mut eval = F::new_float_slice_eval();
                 let tape = shape.float_slice_tape(Default::default());
 
