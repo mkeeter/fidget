@@ -555,7 +555,7 @@ pub fn render<F: Function + RenderHints>(
 #[cfg(test)]
 mod test {
     use super::*;
-    use fidget_core::{Context, context::Tree, var::Var, vm::VmShape};
+    use fidget_core::{context::Tree, var::Var, vm::VmShape};
 
     /// Make sure we don't crash if there's only a single tile
     #[test]

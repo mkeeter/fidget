@@ -1,7 +1,7 @@
 //! Context-free math trees
 use super::op::{BinaryOpcode, UnaryOpcode};
 use crate::{
-    context::{EvalError, NotAVar},
+    context::{EvalError, NotAVar, ParseError},
     var::Var,
 };
 use ordered_float::OrderedFloat;
@@ -9,6 +9,7 @@ use std::{
     cmp::Ordering,
     collections::{HashMap, HashSet, hash_map::DefaultHasher},
     hash::Hasher,
+    io::{BufRead, BufReader, Read},
     sync::Arc,
 };
 
@@ -451,6 +452,88 @@ impl Tree {
             x *= y;
         }
         x
+    }
+
+    /// Parses a flat text representation of a math tree. For example, the
+    /// circle `(- (+ (square x) (square y)) 1)` can be parsed from
+    /// ```
+    /// # use fidget_core::context::Tree;
+    /// let txt = "
+    /// ## This is a comment!
+    /// 0x600000b90000 var-x
+    /// 0x600000b900a0 square 0x600000b90000
+    /// 0x600000b90050 var-y
+    /// 0x600000b900f0 square 0x600000b90050
+    /// 0x600000b90140 add 0x600000b900a0 0x600000b900f0
+    /// 0x600000b90190 sqrt 0x600000b90140
+    /// 0x600000b901e0 const 1
+    /// ";
+    /// let tree = Tree::from_text(&mut txt.as_bytes()).unwrap();
+    /// ```
+    ///
+    /// This representation is loosely defined and only intended for use in
+    /// quick experiments.
+    pub fn from_text<R: Read>(r: R) -> Result<Self, ParseError> {
+        let reader = BufReader::new(r);
+        let mut seen = HashMap::new();
+        let mut last = None;
+
+        for line in reader.lines().map(|line| line.unwrap()) {
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let mut iter = line.split_whitespace();
+            let i: String = iter.next().unwrap().to_owned();
+            let opcode = iter.next().unwrap();
+
+            let mut pop = || -> Result<Tree, ParseError> {
+                let txt = iter.next().unwrap();
+                seen.get(txt)
+                    .cloned()
+                    .ok_or_else(|| ParseError::UnknownVariable(txt.to_string()))
+            };
+            let node = match opcode {
+                "const" => {
+                    Tree::constant(iter.next().unwrap().parse().unwrap())
+                }
+                "var-x" => Tree::x(),
+                "var-y" => Tree::y(),
+                "var-z" => Tree::z(),
+                "abs" => pop()?.abs(),
+                "neg" => pop()?.neg(),
+                "sqrt" => pop()?.sqrt(),
+                "square" => pop()?.square(),
+                "floor" => pop()?.floor(),
+                "ceil" => pop()?.ceil(),
+                "round" => pop()?.round(),
+                "sin" => pop()?.sin(),
+                "cos" => pop()?.cos(),
+                "tan" => pop()?.tan(),
+                "asin" => pop()?.asin(),
+                "acos" => pop()?.acos(),
+                "atan" => pop()?.atan(),
+                "ln" => pop()?.ln(),
+                "not" => pop()?.not(),
+                "rand" => pop()?.rand(),
+                "exp" => pop()?.exp(),
+                "add" => pop()?.add(pop()?),
+                "mul" => pop()?.mul(pop()?),
+                "min" => pop()?.min(pop()?),
+                "max" => pop()?.max(pop()?),
+                "div" => pop()?.div(pop()?),
+                "atan2" => pop()?.atan2(pop()?),
+                "sub" => pop()?.sub(pop()?),
+                "compare" => pop()?.compare(pop()?),
+                "mod" => pop()?.modulo(pop()?),
+                "and" => pop()?.and(pop()?),
+                "or" => pop()?.or(pop()?),
+                "mix" => pop()?.mix(pop()?),
+                op => return Err(ParseError::UnknownOpcode(op.to_owned())),
+            };
+            seen.insert(i, node.clone());
+            last = Some(node);
+        }
+        last.ok_or(ParseError::EmptyFile)
     }
 }
 
