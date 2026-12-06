@@ -552,6 +552,10 @@ ordered!(build_ordered8, a, b, c, d, e, f, g, h);
 #[cfg(test)]
 mod test {
     use super::*;
+    use fidget_core::{
+        context::{Context, Op},
+        var::Var,
+    };
     use fidget_shapes::*;
 
     #[test]
@@ -601,24 +605,33 @@ mod test {
         // Move should default to 0 on the Z axis
         let e = crate::engine();
         let v: Tree = e.eval("z.move([1, 1])").unwrap();
-        assert_eq!(v, Tree::z());
+        Context::with_ctx(|mut ctx| {
+            let root = ctx.import(&v);
+            assert_eq!(ctx.get_op(root), &Op::Input(Var::Z));
+        });
 
         // Scale should default to 1 on the Z axis
         let v: Tree = e.eval("z.scale([1, 1])").unwrap();
-        assert_eq!(v, Tree::z());
+        Context::with_ctx(|mut ctx| {
+            let root = ctx.import(&v);
+            assert_eq!(ctx.get_op(root), &Op::Input(Var::Z));
+        });
     }
 
     #[test]
     fn string_to_plane() {
         let e = crate::engine();
-        let root: Tree = e.eval("x.reflect(\"yz\")").unwrap(); // plane
-        // XXX this could be reduced to -X, but that requires automatic affine
-        // detection, which isn't yet implemented.
-        let expected = Tree::x() - Tree::x() * 2;
-        assert_eq!(root, expected);
-
-        let root: Tree = e.eval("x.reflect(\"x\")").unwrap(); // axis -> plane
-        assert_eq!(root, expected);
+        let a: Tree = e.eval("x.reflect(\"yz\")").unwrap(); // plane
+        let b: Tree = e.eval("x.reflect(\"x\")").unwrap(); // axis -> plane
+        Context::with_ctx(|mut ctx| {
+            let root_a = ctx.import(&a);
+            let root_b = ctx.import(&b);
+            // XXX this could be reduced to -X, but that requires automatic
+            // affine detection, which isn't yet implemented.
+            let expected = ctx.import(&(Tree::x() - Tree::x() * 2));
+            assert_eq!(root_a, expected);
+            assert_eq!(root_b, expected);
+        });
     }
 
     #[test]

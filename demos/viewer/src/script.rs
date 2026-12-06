@@ -162,11 +162,12 @@ mod test {
         let s = include_str!("../../../models/gyroid-sphere.rhai");
         let out = engine.run(s).unwrap();
         assert_eq!(out.shapes.len(), 1);
-        let mut ctx = Context::new();
-        let sphere = ctx.import(&out.shapes[0].tree);
-        assert!(matches!(
-            ctx.get_op(sphere).unwrap(),
-            Op::Binary(BinaryOpcode::Max, _, _)
-        ));
+        Context::with_ctx(|mut ctx| {
+            let sphere = ctx.import(&out.shapes[0].tree);
+            assert!(matches!(
+                ctx.get_op(sphere),
+                Op::Binary(BinaryOpcode::Max, _, _)
+            ));
+        });
     }
 }
