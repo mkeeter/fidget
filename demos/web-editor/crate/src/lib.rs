@@ -1,5 +1,5 @@
 use fidget::{
-    context::{Context, Tree},
+    context::Tree,
     gui::{Canvas2, Canvas3, DragMode, View2, View3},
     raster::{pixel, voxel},
     render::{CancelToken, ImageSize, ThreadPool, TileSizes, VoxelSize},
