@@ -2,19 +2,15 @@
 //!
 //! ```
 //! use fidget_core::{
-//!     context::Context,
+//!     context::Tree,
 //!     shape::EzShape,
 //!     vm::VmShape
 //! };
-//! let mut ctx = Context::new();
-//! let x = ctx.x();
-//! let y = ctx.y();
-//! let x_squared = ctx.mul(x, x)?;
-//! let y_squared = ctx.mul(y, y)?;
-//! let radius = ctx.add(x_squared, y_squared)?;
-//! let circle = ctx.sub(radius, 1.0)?;
+//! let x = Tree::x();
+//! let y = Tree::y();
+//! let circle = (x.square() + y.square()).sqrt() - 1.0;
 //!
-//! let shape = VmShape::new(&ctx, circle)?;
+//! let shape = VmShape::from(&circle);
 //! let mut eval = VmShape::new_point_eval();
 //! let tape = shape.ez_point_tape();
 //!

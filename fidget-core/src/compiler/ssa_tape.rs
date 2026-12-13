@@ -33,9 +33,6 @@ pub struct SsaTape {
 
 impl SsaTape {
     /// Flattens a subtree of the graph into straight-line code.
-    ///
-    /// This should always succeed unless the `root` is from a different
-    /// `Context`, in which case [`BadNode`] will be returned.
     pub fn new<'id>(ctx: &Context<'id>, roots: &[Node<'id>]) -> (Self, VarMap) {
         let mut mapping = HashMap::new();
         let mut parent_count: HashMap<Node, usize> = HashMap::new();

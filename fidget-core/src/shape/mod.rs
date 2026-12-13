@@ -11,12 +11,10 @@
 //!
 //! ```rust
 //! use fidget_core::vm::VmShape;
-//! use fidget_core::context::Context;
+//! use fidget_core::context::Tree;
 //! use fidget_core::shape::EzShape;
 //!
-//! let mut ctx = Context::new();
-//! let x = ctx.x();
-//! let shape = VmShape::new(&ctx, x)?;
+//! let shape = VmShape::from(&Tree::x());
 //!
 //! // Let's build a single point evaluator:
 //! let mut eval = VmShape::new_point_eval();

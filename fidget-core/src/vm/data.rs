@@ -45,9 +45,7 @@ use std::sync::Arc;
 /// };
 ///
 /// let tree = Tree::x() + Tree::y();
-/// let mut ctx = Context::new();
-/// let sum = ctx.import(&tree);
-/// let data = VmData::<255>::new(&ctx, &[sum])?;
+/// let data = VmData::<255>::from_tree(&tree);
 /// assert_eq!(data.len(), 4); // X, Y, (X + Y), and output
 ///
 /// let mut iter = data.iter_asm();

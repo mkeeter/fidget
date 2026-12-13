@@ -84,13 +84,12 @@ impl<'id> Context<'id> {
     ///
     /// ```
     /// # use fidget_core::context::Context;
-    /// let mut ctx = Context::new();
-    /// let x = ctx.x();
-    /// assert_eq!(ctx.len(), 1);
-    /// let y = ctx.y();
-    /// assert_eq!(ctx.len(), 2);
-    /// ctx.clear();
-    /// assert_eq!(ctx.len(), 0);
+    /// Context::with_ctx(|mut ctx| {
+    ///     let x = ctx.x();
+    ///     assert_eq!(ctx.len(), 1);
+    ///     let y = ctx.y();
+    ///     assert_eq!(ctx.len(), 2);
+    /// });
     /// ```
     pub fn len(&self) -> usize {
         self.ops.len()
@@ -126,9 +125,10 @@ impl<'id> Context<'id> {
     /// Constructs or finds a [`Var::X`] node
     /// ```
     /// # use fidget_core::context::Context;
-    /// let mut ctx = Context::new();
-    /// let x = ctx.x();
-    /// let v = ctx.eval_xyz(x, 1.0, 0.0, 0.0).unwrap();
+    /// let v = Context::with_ctx(|mut ctx| {
+    ///     let x = ctx.x();
+    ///     ctx.eval_xyz(x, 1.0, 0.0, 0.0).unwrap()
+    /// });
     /// assert_eq!(v, 1.0);
     /// ```
     pub fn x(&mut self) -> Node<'id> {
@@ -152,15 +152,16 @@ impl<'id> Context<'id> {
     /// ```
     /// # use fidget_core::{context::Context, var::Var};
     /// # use std::collections::HashMap;
-    /// let mut ctx = Context::new();
-    /// let v1 = ctx.var(Var::new());
-    /// let v2 = ctx.var(Var::new());
-    /// assert_ne!(v1, v2);
+    /// Context::with_ctx(|mut ctx| {
+    ///     let v1 = ctx.var(Var::new());
+    ///     let v2 = ctx.var(Var::new());
+    ///     assert_ne!(v1, v2);
     ///
-    /// let mut vars = HashMap::new();
-    /// vars.insert(ctx.get_var(v1).unwrap(), 3.0);
-    /// assert_eq!(ctx.eval(v1, &vars).unwrap(), 3.0);
-    /// assert!(ctx.eval(v2, &vars).is_err()); // v2 isn't in the map
+    ///     let mut vars = HashMap::new();
+    ///     vars.insert(ctx.get_var(v1).unwrap(), 3.0);
+    ///     assert_eq!(ctx.eval(v1, &vars).unwrap(), 3.0);
+    ///     assert!(ctx.eval(v2, &vars).is_err()); // v2 isn't in the map
+    /// });
     /// ```
     pub fn var(&mut self, v: Var) -> Node<'id> {
         Node {
@@ -176,9 +177,12 @@ impl<'id> Context<'id> {
 
     /// Returns a node representing the given constant value.
     /// ```
-    /// # let mut ctx = fidget_core::context::Context::new();
-    /// let v = ctx.constant(3.0);
-    /// assert_eq!(ctx.eval_xyz(v, 0.0, 0.0, 0.0).unwrap(), 3.0);
+    /// # use fidget_core::context::Context;
+    /// let v = Context::with_ctx(|mut ctx| {
+    ///     let a = ctx.constant(3.0);
+    ///     ctx.eval_xyz(a, 0.0, 0.0, 0.0).unwrap()
+    /// });
+    /// assert_eq!(v, 3.0);
     /// ```
     pub fn constant(&mut self, f: f32) -> Node<'id> {
         Node {
@@ -193,15 +197,14 @@ impl<'id> Context<'id> {
     /// folding.
     fn op_unary(&mut self, a: Node<'id>, op: UnaryOpcode) -> Node<'id> {
         let op_a = *self.get_op(a);
-        let out = if let Op::Const(a) = op_a {
+        if let Op::Const(a) = op_a {
             self.constant(op.eval(a.0))
         } else {
             Node {
                 id: self.ops.insert(Op::Unary(op, a)),
                 _brand: std::marker::PhantomData,
             }
-        };
-        out
+        }
     }
 
     /// Find or create a [Node] for the given binary operation, with constant
@@ -214,15 +217,14 @@ impl<'id> Context<'id> {
     ) -> Node<'id> {
         let op_a = *self.get_op(a);
         let op_b = *self.get_op(b);
-        let out = if let (Op::Const(a), Op::Const(b)) = (op_a, op_b) {
+        if let (Op::Const(a), Op::Const(b)) = (op_a, op_b) {
             self.constant(op.eval(a.0, b.0))
         } else {
             Node {
                 id: self.ops.insert(Op::Binary(op, a, b)),
                 _brand: std::marker::PhantomData,
             }
-        };
-        out
+        }
     }
 
     /// Find or create a [Node] for the given commutative operation, with
@@ -238,10 +240,12 @@ impl<'id> Context<'id> {
 
     /// Builds an addition node
     /// ```
-    /// # let mut ctx = fidget_core::context::Context::new();
-    /// let x = ctx.x();
-    /// let op = ctx.add(x, 1.0).unwrap();
-    /// let v = ctx.eval_xyz(op, 1.0, 0.0, 0.0).unwrap();
+    /// # use fidget_core::context::Context;
+    /// let v = Context::with_ctx(|mut ctx| {
+    ///     let x = ctx.x();
+    ///     let op = ctx.add(x, 1.0);
+    ///     ctx.eval_xyz(op, 1.0, 0.0, 0.0).unwrap()
+    /// });
     /// assert_eq!(v, 2.0);
     /// ```
     pub fn add<A: IntoNode<'id>, B: IntoNode<'id>>(
@@ -265,10 +269,12 @@ impl<'id> Context<'id> {
 
     /// Builds an multiplication node
     /// ```
-    /// # let mut ctx = fidget_core::context::Context::new();
-    /// let x = ctx.x();
-    /// let op = ctx.mul(x, 5.0).unwrap();
-    /// let v = ctx.eval_xyz(op, 2.0, 0.0, 0.0).unwrap();
+    /// # use fidget_core::context::Context;
+    /// let v = Context::with_ctx(|mut ctx| {
+    ///     let x = ctx.x();
+    ///     let op = ctx.mul(x, 5.0);
+    ///     ctx.eval_xyz(op, 2.0, 0.0, 0.0).unwrap()
+    /// });
     /// assert_eq!(v, 10.0);
     /// ```
     pub fn mul<A: IntoNode<'id>, B: IntoNode<'id>>(
@@ -293,10 +299,12 @@ impl<'id> Context<'id> {
 
     /// Builds an `min` node
     /// ```
-    /// # let mut ctx = fidget_core::context::Context::new();
-    /// let x = ctx.x();
-    /// let op = ctx.min(x, 5.0).unwrap();
-    /// let v = ctx.eval_xyz(op, 2.0, 0.0, 0.0).unwrap();
+    /// # use fidget_core::context::Context;
+    /// let v = Context::with_ctx(|mut ctx| {
+    ///     let x = ctx.x();
+    ///     let op = ctx.min(x, 5.0);
+    ///     ctx.eval_xyz(op, 2.0, 0.0, 0.0).unwrap()
+    /// });
     /// assert_eq!(v, 2.0);
     /// ```
     pub fn min<A: IntoNode<'id>, B: IntoNode<'id>>(
@@ -314,10 +322,12 @@ impl<'id> Context<'id> {
     }
     /// Builds an `max` node
     /// ```
-    /// # let mut ctx = fidget_core::context::Context::new();
-    /// let x = ctx.x();
-    /// let op = ctx.max(x, 5.0).unwrap();
-    /// let v = ctx.eval_xyz(op, 2.0, 0.0, 0.0).unwrap();
+    /// # use fidget_core::context::Context;
+    /// let v = Context::with_ctx(|mut ctx| {
+    ///     let x = ctx.x();
+    ///     let op = ctx.max(x, 5.0);
+    ///     ctx.eval_xyz(op, 2.0, 0.0, 0.0).unwrap()
+    /// });
     /// assert_eq!(v, 5.0);
     /// ```
     pub fn max<A: IntoNode<'id>, B: IntoNode<'id>>(
@@ -343,16 +353,18 @@ impl<'id> Context<'id> {
     /// - If the left-hand argument is zero, simplify to just that argument
     /// - If the left-hand argument is non-zero, simplify to the other argument
     /// ```
-    /// # let mut ctx = fidget_core::context::Context::new();
-    /// let x = ctx.x();
-    /// let y = ctx.y();
-    /// let op = ctx.and(x, y).unwrap();
-    /// let v = ctx.eval_xyz(op, 1.0, 0.0, 0.0).unwrap();
-    /// assert_eq!(v, 0.0);
-    /// let v = ctx.eval_xyz(op, 1.0, 1.0, 0.0).unwrap();
-    /// assert_eq!(v, 1.0);
-    /// let v = ctx.eval_xyz(op, 1.0, 2.0, 0.0).unwrap();
-    /// assert_eq!(v, 2.0);
+    /// # use fidget_core::context::Context;
+    /// Context::with_ctx(|mut ctx| {
+    ///     let x = ctx.x();
+    ///     let y = ctx.y();
+    ///     let op = ctx.and(x, y);
+    ///     let v = ctx.eval_xyz(op, 1.0, 0.0, 0.0).unwrap();
+    ///     assert_eq!(v, 0.0);
+    ///     let v = ctx.eval_xyz(op, 1.0, 1.0, 0.0).unwrap();
+    ///     assert_eq!(v, 1.0);
+    ///     let v = ctx.eval_xyz(op, 1.0, 2.0, 0.0).unwrap();
+    ///     assert_eq!(v, 2.0);
+    /// });
     /// ```
     pub fn and<A: IntoNode<'id>, B: IntoNode<'id>>(
         &mut self,
@@ -377,16 +389,18 @@ impl<'id> Context<'id> {
     ///
     /// This node can be simplified using a tracing evaluator.
     /// ```
-    /// # let mut ctx = fidget_core::context::Context::new();
-    /// let x = ctx.x();
-    /// let y = ctx.y();
-    /// let op = ctx.or(x, y).unwrap();
-    /// let v = ctx.eval_xyz(op, 1.0, 0.0, 0.0).unwrap();
-    /// assert_eq!(v, 1.0);
-    /// let v = ctx.eval_xyz(op, 0.0, 0.0, 0.0).unwrap();
-    /// assert_eq!(v, 0.0);
-    /// let v = ctx.eval_xyz(op, 0.0, 3.0, 0.0).unwrap();
-    /// assert_eq!(v, 3.0);
+    /// # use fidget_core::context::Context;
+    /// Context::with_ctx(|mut ctx| {
+    ///     let x = ctx.x();
+    ///     let y = ctx.y();
+    ///     let op = ctx.or(x, y);
+    ///     let v = ctx.eval_xyz(op, 1.0, 0.0, 0.0).unwrap();
+    ///     assert_eq!(v, 1.0);
+    ///     let v = ctx.eval_xyz(op, 0.0, 0.0, 0.0).unwrap();
+    ///     assert_eq!(v, 0.0);
+    ///     let v = ctx.eval_xyz(op, 0.0, 3.0, 0.0).unwrap();
+    ///     assert_eq!(v, 3.0);
+    /// });
     /// ```
     pub fn or<A: IntoNode<'id>, B: IntoNode<'id>>(
         &mut self,
@@ -422,10 +436,12 @@ impl<'id> Context<'id> {
 
     /// Builds a unary negation node
     /// ```
-    /// # let mut ctx = fidget_core::context::Context::new();
-    /// let x = ctx.x();
-    /// let op = ctx.neg(x).unwrap();
-    /// let v = ctx.eval_xyz(op, 2.0, 0.0, 0.0).unwrap();
+    /// # use fidget_core::context::Context;
+    /// let v = Context::with_ctx(|mut ctx| {
+    ///     let x = ctx.x();
+    ///     let op = ctx.neg(x);
+    ///     ctx.eval_xyz(op, 2.0, 0.0, 0.0).unwrap()
+    /// });
     /// assert_eq!(v, -2.0);
     /// ```
     pub fn neg<A: IntoNode<'id>>(&mut self, a: A) -> Node<'id> {
@@ -435,10 +451,12 @@ impl<'id> Context<'id> {
 
     /// Builds a reciprocal node
     /// ```
-    /// # let mut ctx = fidget_core::context::Context::new();
-    /// let x = ctx.x();
-    /// let op = ctx.recip(x).unwrap();
-    /// let v = ctx.eval_xyz(op, 2.0, 0.0, 0.0).unwrap();
+    /// # use fidget_core::context::Context;
+    /// let v = Context::with_ctx(|mut ctx| {
+    ///     let x = ctx.x();
+    ///     let op = ctx.recip(x);
+    ///     ctx.eval_xyz(op, 2.0, 0.0, 0.0).unwrap()
+    /// });
     /// assert_eq!(v, 0.5);
     /// ```
     pub fn recip<A: IntoNode<'id>>(&mut self, a: A) -> Node<'id> {
@@ -448,13 +466,15 @@ impl<'id> Context<'id> {
 
     /// Builds a node which calculates the absolute value of its input
     /// ```
-    /// # let mut ctx = fidget_core::context::Context::new();
-    /// let x = ctx.x();
-    /// let op = ctx.abs(x).unwrap();
-    /// let v = ctx.eval_xyz(op, 2.0, 0.0, 0.0).unwrap();
-    /// assert_eq!(v, 2.0);
-    /// let v = ctx.eval_xyz(op, -2.0, 0.0, 0.0).unwrap();
-    /// assert_eq!(v, 2.0);
+    /// # use fidget_core::context::Context;
+    /// Context::with_ctx(|mut ctx| {
+    ///     let x = ctx.x();
+    ///     let op = ctx.abs(x);
+    ///     let v = ctx.eval_xyz(op, 2.0, 0.0, 0.0).unwrap();
+    ///     assert_eq!(v, 2.0);
+    ///     let v = ctx.eval_xyz(op, -2.0, 0.0, 0.0).unwrap();
+    ///     assert_eq!(v, 2.0);
+    /// });
     /// ```
     pub fn abs<A: IntoNode<'id>>(&mut self, a: A) -> Node<'id> {
         let a = a.into_node(self);
@@ -463,10 +483,12 @@ impl<'id> Context<'id> {
 
     /// Builds a node which calculates the square root of its input
     /// ```
-    /// # let mut ctx = fidget_core::context::Context::new();
-    /// let x = ctx.x();
-    /// let op = ctx.sqrt(x).unwrap();
-    /// let v = ctx.eval_xyz(op, 4.0, 0.0, 0.0).unwrap();
+    /// # use fidget_core::context::Context;
+    /// let v = Context::with_ctx(|mut ctx| {
+    ///     let x = ctx.x();
+    ///     let op = ctx.sqrt(x);
+    ///     ctx.eval_xyz(op, 4.0, 0.0, 0.0).unwrap()
+    /// });
     /// assert_eq!(v, 2.0);
     /// ```
     pub fn sqrt<A: IntoNode<'id>>(&mut self, a: A) -> Node<'id> {
@@ -476,10 +498,12 @@ impl<'id> Context<'id> {
 
     /// Builds a node which calculates the sine of its input (in radians)
     /// ```
-    /// # let mut ctx = fidget_core::context::Context::new();
-    /// let x = ctx.x();
-    /// let op = ctx.sin(x).unwrap();
-    /// let v = ctx.eval_xyz(op, std::f32::consts::PI / 2.0, 0.0, 0.0).unwrap();
+    /// # use fidget_core::context::Context;
+    /// let v = Context::with_ctx(|mut ctx| {
+    ///     let x = ctx.x();
+    ///     let op = ctx.sin(x);
+    ///     ctx.eval_xyz(op, std::f32::consts::PI / 2.0, 0.0, 0.0).unwrap()
+    /// });
     /// assert_eq!(v, 1.0);
     /// ```
     pub fn sin<A: IntoNode<'id>>(&mut self, a: A) -> Node<'id> {
@@ -533,10 +557,12 @@ impl<'id> Context<'id> {
     // Derived functions
     /// Builds a node which squares its input
     /// ```
-    /// # let mut ctx = fidget_core::context::Context::new();
-    /// let x = ctx.x();
-    /// let op = ctx.square(x).unwrap();
-    /// let v = ctx.eval_xyz(op, 2.0, 0.0, 0.0).unwrap();
+    /// # use fidget_core::context::Context;
+    /// let v = Context::with_ctx(|mut ctx| {
+    ///     let x = ctx.x();
+    ///     let op = ctx.square(x);
+    ///     ctx.eval_xyz(op, 2.0, 0.0, 0.0).unwrap()
+    /// });
     /// assert_eq!(v, 4.0);
     /// ```
     pub fn square<A: IntoNode<'id>>(&mut self, a: A) -> Node<'id> {
@@ -546,10 +572,12 @@ impl<'id> Context<'id> {
 
     /// Builds a node which takes the floor of its input
     /// ```
-    /// # let mut ctx = fidget_core::context::Context::new();
-    /// let x = ctx.x();
-    /// let op = ctx.floor(x).unwrap();
-    /// let v = ctx.eval_xyz(op, 1.2, 0.0, 0.0).unwrap();
+    /// # use fidget_core::context::Context;
+    /// let v = Context::with_ctx(|mut ctx| {
+    ///     let x = ctx.x();
+    ///     let op = ctx.floor(x);
+    ///     ctx.eval_xyz(op, 1.2, 0.0, 0.0).unwrap()
+    /// });
     /// assert_eq!(v, 1.0);
     /// ```
     pub fn floor<A: IntoNode<'id>>(&mut self, a: A) -> Node<'id> {
@@ -559,10 +587,12 @@ impl<'id> Context<'id> {
 
     /// Builds a node which takes the ceiling of its input
     /// ```
-    /// # let mut ctx = fidget_core::context::Context::new();
-    /// let x = ctx.x();
-    /// let op = ctx.ceil(x).unwrap();
-    /// let v = ctx.eval_xyz(op, 1.2, 0.0, 0.0).unwrap();
+    /// # use fidget_core::context::Context;
+    /// let v = Context::with_ctx(|mut ctx| {
+    ///     let x = ctx.x();
+    ///     let op = ctx.ceil(x);
+    ///     ctx.eval_xyz(op, 1.2, 0.0, 0.0).unwrap()
+    /// });
     /// assert_eq!(v, 2.0);
     /// ```
     pub fn ceil<A: IntoNode<'id>>(&mut self, a: A) -> Node<'id> {
@@ -572,15 +602,17 @@ impl<'id> Context<'id> {
 
     /// Builds a node which rounds its input to the nearest integer
     /// ```
-    /// # let mut ctx = fidget_core::context::Context::new();
-    /// let x = ctx.x();
-    /// let op = ctx.round(x).unwrap();
-    /// let v = ctx.eval_xyz(op, 1.2, 0.0, 0.0).unwrap();
-    /// assert_eq!(v, 1.0);
-    /// let v = ctx.eval_xyz(op, 1.6, 0.0, 0.0).unwrap();
-    /// assert_eq!(v, 2.0);
-    /// let v = ctx.eval_xyz(op, 1.5, 0.0, 0.0).unwrap();
-    /// assert_eq!(v, 2.0); // rounds away from 0.0 if ambiguous
+    /// # use fidget_core::context::Context;
+    /// Context::with_ctx(|mut ctx| {
+    ///     let x = ctx.x();
+    ///     let op = ctx.round(x);
+    ///     let v = ctx.eval_xyz(op, 1.2, 0.0, 0.0).unwrap();
+    ///     assert_eq!(v, 1.0);
+    ///     let v = ctx.eval_xyz(op, 1.6, 0.0, 0.0).unwrap();
+    ///     assert_eq!(v, 2.0);
+    ///     let v = ctx.eval_xyz(op, 1.5, 0.0, 0.0).unwrap();
+    ///     assert_eq!(v, 2.0); // rounds away from 0.0 if ambiguous
+    /// });
     /// ```
     pub fn round<A: IntoNode<'id>>(&mut self, a: A) -> Node<'id> {
         let a = a.into_node(self);
@@ -589,11 +621,13 @@ impl<'id> Context<'id> {
 
     /// Builds a node which performs subtraction.
     /// ```
-    /// # let mut ctx = fidget_core::context::Context::new();
-    /// let x = ctx.x();
-    /// let y = ctx.y();
-    /// let op = ctx.sub(x, y).unwrap();
-    /// let v = ctx.eval_xyz(op, 3.0, 2.0, 0.0).unwrap();
+    /// # use fidget_core::context::Context;
+    /// let v = Context::with_ctx(|mut ctx| {
+    ///     let x = ctx.x();
+    ///     let y = ctx.y();
+    ///     let op = ctx.sub(x, y);
+    ///     ctx.eval_xyz(op, 3.0, 2.0, 0.0).unwrap()
+    /// });
     /// assert_eq!(v, 1.0);
     /// ```
     pub fn sub<A: IntoNode<'id>, B: IntoNode<'id>>(
@@ -613,11 +647,13 @@ impl<'id> Context<'id> {
 
     /// Builds a node which performs division.
     /// ```
-    /// # let mut ctx = fidget_core::context::Context::new();
-    /// let x = ctx.x();
-    /// let y = ctx.y();
-    /// let op = ctx.div(x, y).unwrap();
-    /// let v = ctx.eval_xyz(op, 3.0, 2.0, 0.0).unwrap();
+    /// # use fidget_core::context::Context;
+    /// let v = Context::with_ctx(|mut ctx| {
+    ///     let x = ctx.x();
+    ///     let y = ctx.y();
+    ///     let op = ctx.div(x, y);
+    ///     ctx.eval_xyz(op, 3.0, 2.0, 0.0).unwrap()
+    /// });
     /// assert_eq!(v, 1.5);
     /// ```
     pub fn div<A: IntoNode<'id>, B: IntoNode<'id>>(
@@ -637,11 +673,13 @@ impl<'id> Context<'id> {
 
     /// Builds a node which computes `atan2(y, x)`
     /// ```
-    /// # let mut ctx = fidget_core::context::Context::new();
-    /// let x = ctx.x();
-    /// let y = ctx.y();
-    /// let op = ctx.atan2(y, x).unwrap();
-    /// let v = ctx.eval_xyz(op, 0.0, 1.0, 0.0).unwrap();
+    /// # use fidget_core::context::Context;
+    /// let v = Context::with_ctx(|mut ctx| {
+    ///     let x = ctx.x();
+    ///     let y = ctx.y();
+    ///     let op = ctx.atan2(y, x);
+    ///     ctx.eval_xyz(op, 0.0, 1.0, 0.0).unwrap()
+    /// });
     /// assert_eq!(v, std::f32::consts::FRAC_PI_2);
     /// ```
     pub fn atan2<A: IntoNode<'id>, B: IntoNode<'id>>(
@@ -660,15 +698,17 @@ impl<'id> Context<'id> {
     /// The result is -1 if `a < b`, +1 if `a > b`, 0 if `a == b`, and `NaN` if
     /// either side is `NaN`.
     /// ```
-    /// # let mut ctx = fidget_core::context::Context::new();
-    /// let x = ctx.x();
-    /// let op = ctx.compare(x, 1.0).unwrap();
-    /// let v = ctx.eval_xyz(op, 0.0, 0.0, 0.0).unwrap();
-    /// assert_eq!(v, -1.0);
-    /// let v = ctx.eval_xyz(op, 2.0, 0.0, 0.0).unwrap();
-    /// assert_eq!(v, 1.0);
-    /// let v = ctx.eval_xyz(op, 1.0, 0.0, 0.0).unwrap();
-    /// assert_eq!(v, 0.0);
+    /// # use fidget_core::context::Context;
+    /// Context::with_ctx(|mut ctx| {
+    ///     let x = ctx.x();
+    ///     let op = ctx.compare(x, 1.0);
+    ///     let v = ctx.eval_xyz(op, 0.0, 0.0, 0.0).unwrap();
+    ///     assert_eq!(v, -1.0);
+    ///     let v = ctx.eval_xyz(op, 2.0, 0.0, 0.0).unwrap();
+    ///     assert_eq!(v, 1.0);
+    ///     let v = ctx.eval_xyz(op, 1.0, 0.0, 0.0).unwrap();
+    ///     assert_eq!(v, 0.0);
+    /// });
     /// ```
     pub fn compare<A: IntoNode<'id>, B: IntoNode<'id>>(
         &mut self,
@@ -697,19 +737,21 @@ impl<'id> Context<'id> {
         self.op_unary(a, UnaryOpcode::Rand)
     }
 
-    /// Builds a node that is 1 if `lhs < rhs` and 0 otherwise
+    /// Builds a expression that is 1 if `lhs < rhs` and 0 otherwise
     ///
     /// ```
-    /// # let mut ctx = fidget_core::context::Context::new();
-    /// let x = ctx.x();
-    /// let y = ctx.y();
-    /// let op = ctx.less_than(x, y).unwrap();
-    /// let v = ctx.eval_xyz(op, 0.0, 1.0, 0.0).unwrap();
-    /// assert_eq!(v, 1.0);
-    /// let v = ctx.eval_xyz(op, 1.0, 1.0, 0.0).unwrap();
-    /// assert_eq!(v, 0.0);
-    /// let v = ctx.eval_xyz(op, 2.0, 1.0, 0.0).unwrap();
-    /// assert_eq!(v, 0.0);
+    /// # use fidget_core::context::Context;
+    /// Context::with_ctx(|mut ctx| {
+    ///     let x = ctx.x();
+    ///     let y = ctx.y();
+    ///     let op = ctx.less_than(x, y);
+    ///     let v = ctx.eval_xyz(op, 0.0, 1.0, 0.0).unwrap();
+    ///     assert_eq!(v, 1.0);
+    ///     let v = ctx.eval_xyz(op, 1.0, 1.0, 0.0).unwrap();
+    ///     assert_eq!(v, 0.0);
+    ///     let v = ctx.eval_xyz(op, 2.0, 1.0, 0.0).unwrap();
+    ///     assert_eq!(v, 0.0);
+    /// });
     /// ```
     pub fn less_than<A: IntoNode<'id>, B: IntoNode<'id>>(
         &mut self,
@@ -725,16 +767,18 @@ impl<'id> Context<'id> {
     /// Builds a node that is 1 if `lhs <= rhs` and 0 otherwise
     ///
     /// ```
-    /// # let mut ctx = fidget_core::context::Context::new();
-    /// let x = ctx.x();
-    /// let y = ctx.y();
-    /// let op = ctx.less_than_or_equal(x, y).unwrap();
-    /// let v = ctx.eval_xyz(op, 0.0, 1.0, 0.0).unwrap();
-    /// assert_eq!(v, 1.0);
-    /// let v = ctx.eval_xyz(op, 1.0, 1.0, 0.0).unwrap();
-    /// assert_eq!(v, 1.0);
-    /// let v = ctx.eval_xyz(op, 2.0, 1.0, 0.0).unwrap();
-    /// assert_eq!(v, 0.0);
+    /// # use fidget_core::context::Context;
+    /// Context::with_ctx(|mut ctx| {
+    ///     let x = ctx.x();
+    ///     let y = ctx.y();
+    ///     let op = ctx.less_than_or_equal(x, y);
+    ///     let v = ctx.eval_xyz(op, 0.0, 1.0, 0.0).unwrap();
+    ///     assert_eq!(v, 1.0);
+    ///     let v = ctx.eval_xyz(op, 1.0, 1.0, 0.0).unwrap();
+    ///     assert_eq!(v, 1.0);
+    ///     let v = ctx.eval_xyz(op, 2.0, 1.0, 0.0).unwrap();
+    ///     assert_eq!(v, 0.0);
+    /// });
     /// ```
     pub fn less_than_or_equal<A: IntoNode<'id>, B: IntoNode<'id>>(
         &mut self,
@@ -765,17 +809,19 @@ impl<'id> Context<'id> {
     /// In other words, the result is `a` if `condition != 0`, otherwise the
     /// result is `b`.
     /// ```
-    /// # let mut ctx = fidget_core::context::Context::new();
-    /// let x = ctx.x();
-    /// let y = ctx.y();
-    /// let z = ctx.z();
+    /// # use fidget_core::context::Context;
+    /// Context::with_ctx(|mut ctx| {
+    ///     let x = ctx.x();
+    ///     let y = ctx.y();
+    ///     let z = ctx.z();
     ///
-    /// let if_else = ctx.if_nonzero_else(x, y, z).unwrap();
+    ///     let if_else = ctx.if_nonzero_else(x, y, z);
     ///
-    /// assert_eq!(ctx.eval_xyz(if_else, 0.0, 2.0, 3.0).unwrap(), 3.0);
-    /// assert_eq!(ctx.eval_xyz(if_else, 1.0, 2.0, 3.0).unwrap(), 2.0);
-    /// assert_eq!(ctx.eval_xyz(if_else, 0.0, f32::NAN, 3.0).unwrap(), 3.0);
-    /// assert_eq!(ctx.eval_xyz(if_else, 1.0, 2.0, f32::NAN).unwrap(), 2.0);
+    ///     assert_eq!(ctx.eval_xyz(if_else, 0.0, 2.0, 3.0).unwrap(), 3.0);
+    ///     assert_eq!(ctx.eval_xyz(if_else, 1.0, 2.0, 3.0).unwrap(), 2.0);
+    ///     assert_eq!(ctx.eval_xyz(if_else, 0.0, f32::NAN, 3.0).unwrap(), 3.0);
+    ///     assert_eq!(ctx.eval_xyz(if_else, 1.0, 2.0, f32::NAN).unwrap(), 2.0);
+    /// });
     /// ```
     pub fn if_nonzero_else<
         Condition: IntoNode<'id>,
@@ -804,13 +850,15 @@ impl<'id> Context<'id> {
     /// [`Shape`](crate::shape::Shape) and using its evaluators instead.
     ///
     /// ```
-    /// # let mut ctx = fidget_core::context::Context::new();
-    /// let x = ctx.x();
-    /// let y = ctx.y();
-    /// let z = ctx.z();
-    /// let op = ctx.mul(x, y).unwrap();
-    /// let op = ctx.div(op, z).unwrap();
-    /// let v = ctx.eval_xyz(op, 3.0, 5.0, 2.0).unwrap();
+    /// # use fidget_core::context::Context;
+    /// let v = Context::with_ctx(|mut ctx| {
+    ///     let x = ctx.x();
+    ///     let y = ctx.y();
+    ///     let z = ctx.z();
+    ///     let op = ctx.mul(x, y);
+    ///     let op = ctx.div(op, z);
+    ///     ctx.eval_xyz(op, 3.0, 5.0, 2.0).unwrap()
+    /// });
     /// assert_eq!(v, 7.5); // (3.0 * 5.0) / 2.0
     /// ```
     pub fn eval_xyz(
@@ -883,8 +931,12 @@ impl<'id> Context<'id> {
     /// 0x600000b90190 sqrt 0x600000b90140
     /// 0x600000b901e0 const 1
     /// ";
-    /// let (ctx, _node) = Context::from_text(&mut txt.as_bytes()).unwrap();
-    /// assert_eq!(ctx.len(), 7);
+    ///
+    ///  Context::with_ctx(|mut ctx| {
+    ///     let node = ctx.from_text(&mut txt.as_bytes()).unwrap();
+    ///     assert_eq!(ctx.len(), 7);
+    ///     // do something with `node` here
+    /// });
     /// ```
     ///
     /// This representation is loosely defined and only intended for use in
@@ -1542,16 +1594,22 @@ pub enum EvalError {
 ///
 /// This trait allows you to write
 /// ```
-/// # let mut ctx = fidget_core::context::Context::new();
-/// let x = ctx.x();
-/// let sum = ctx.add(x, 1.0).unwrap();
+/// # use fidget_core::context::Context;
+/// Context::with_ctx(|mut ctx| {
+///     let x = ctx.x();
+///     let sum = ctx.add(x, 1.0);
+///     // do something with sum here
+/// });
 /// ```
 /// instead of the more verbose
 /// ```
-/// # let mut ctx = fidget_core::context::Context::new();
-/// let x = ctx.x();
-/// let num = ctx.constant(1.0);
-/// let sum = ctx.add(x, num).unwrap();
+/// # use fidget_core::context::Context;
+/// Context::with_ctx(|mut ctx| {
+///     let x = ctx.x();
+///     let num = ctx.constant(1.0);
+///     let sum = ctx.add(x, num);
+///     // do something with sum here
+/// });
 /// ```
 pub trait IntoNode<'id> {
     /// Converts the given values into a node
