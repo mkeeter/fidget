@@ -55,14 +55,14 @@ impl<'id> Node<'id> {
 /// A `Context` holds a set of deduplicated constants, variables, and
 /// operations.
 ///
-/// It should be used like an arena allocator: it grows over time, then frees
-/// all of its contents when dropped.  There is no reference counting within the
-/// context.
+/// It should be thought of like an arena allocator: it grows over time, then
+/// frees all of its contents when dropped.  There is no reference counting
+/// within the context.
 ///
 /// Items in the context are accessed with [`Node`] keys, which are simple
 /// handles into an internal map.  Inside the context, operations are
 /// represented with the [`Op`] type.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Context<'id> {
     ops: IndexMap<Op<'id>, NodeId>,
     _brand: Brand<'id>,
@@ -1085,7 +1085,9 @@ impl<'id> Context<'id> {
     /// Looks up an operation by `Node` handle
     pub fn get_op(&self, node: Node<'id>) -> &Op<'id> {
         // Infallible due to 'id brand
-        self.ops.get_by_index(node.id).unwrap()
+        self.ops
+            .get_by_index(node.id)
+            .expect("node is invalid for this context")
     }
 
     /// Imports the given tree, deduplicating and returning the root
