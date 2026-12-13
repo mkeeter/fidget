@@ -39,7 +39,7 @@ define_index!(NodeId, "An index in the `Context::ops` map");
 ///
 /// The `'id` lifetime is used so that nodes cannot be used with contexts other
 /// than the one which created them.
-#[derive(Copy, Clone, Default, Debug, Eq, PartialEq, Hash, Ord, PartialOrd)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, Hash, Ord, PartialOrd)]
 pub struct Node<'id> {
     id: NodeId,
     _brand: Brand<'id>,
