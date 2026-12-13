@@ -19,7 +19,7 @@ mod indexed;
 mod op;
 mod tree;
 
-use indexed::{Index, IndexMap, IndexVec, define_index};
+use indexed::{Index, IndexMap, define_index};
 pub use op::{BinaryOpcode, Op, UnaryOpcode};
 pub use tree::{Tree, TreeOp};
 
@@ -846,8 +846,11 @@ impl<'id> Context<'id> {
     ////////////////////////////////////////////////////////////////////////////
     /// Evaluates the given node with the provided values for X, Y, and Z.
     ///
-    /// This is extremely inefficient; consider converting the node into a
-    /// [`Shape`](crate::shape::Shape) and using its evaluators instead.
+    /// This is inefficient because it constructs a
+    /// [`VmFunction`](crate::vm::VmFunction) under the hood (and then discards
+    /// it); if you will be doing many evaluations, consider building a
+    /// [`Shape`](crate::shape::Shape) of some kind and using its evaluators
+    /// instead.
     ///
     /// ```
     /// # use fidget_core::context::Context;
@@ -876,45 +879,43 @@ impl<'id> Context<'id> {
 
     /// Evaluates the given node with a generic set of variables
     ///
-    /// This is extremely inefficient; consider converting the node into a
-    /// [`Shape`](crate::shape::Shape) and using its evaluators instead.
+    /// This is inefficient because it constructs a
+    /// [`VmFunction`](crate::vm::VmFunction) under the hood (and then discards
+    /// it); if you will be doing many evaluations, consider building a
+    /// [`Function`](crate::eval::Function) of some kind and using its
+    /// evaluators instead.
     pub fn eval(
         &self,
         root: Node<'id>,
         vars: &HashMap<Var, f32>,
     ) -> Result<f32, EvalError> {
-        let mut cache = vec![None; self.ops.len()].into();
-        self.eval_inner(root, vars, &mut cache)
-    }
-
-    fn eval_inner(
-        &self,
-        node: Node<'id>,
-        vars: &HashMap<Var, f32>,
-        cache: &mut IndexVec<Option<f32>, NodeId>,
-    ) -> Result<f32, EvalError> {
-        if let Some(v) = cache[node.id] {
-            return Ok(v);
-        }
-        let v = match self.get_op(node) {
-            Op::Input(v) => *vars.get(v).ok_or(EvalError::MissingVar(*v))?,
-            Op::Const(c) => c.0,
-
-            Op::Binary(op, a, b) => {
-                let a = self.eval_inner(*a, vars, cache)?;
-                let b = self.eval_inner(*b, vars, cache)?;
-                op.eval(a, b)
-            }
-
-            // Unary operations
-            Op::Unary(op, a) => {
-                let a = self.eval_inner(*a, vars, cache)?;
-                op.eval(a)
-            }
+        use crate::{
+            eval::{
+                Function, MathFunction, TracingEvalError, TracingEvaluator,
+            },
+            var::TracingArgError,
         };
 
-        cache[node.id] = Some(v);
-        Ok(v)
+        let shape = crate::vm::VmFunction::from_context(self, &[root]);
+        let tape = shape.point_tape(Default::default());
+        let mut evaluator = crate::vm::VmPointEval::default();
+        let shape_vars = shape.vars();
+        let mut var_slice = vec![0.0; shape_vars.len()];
+        for (v, i) in shape_vars.iter() {
+            let Some(value) = vars.get(&v) else {
+                return Err(EvalError::MissingVar(v));
+            };
+            var_slice[i] = *value;
+        }
+        let out = match evaluator.eval(&tape, &var_slice) {
+            Ok((out, _)) => out,
+            // We know that we've provided a correctly-sized slice
+            Err(TracingEvalError(TracingArgError::BadVarSlice(..))) => {
+                unreachable!()
+            }
+        };
+        assert_eq!(out.len(), 1);
+        Ok(out[0])
     }
 
     /// Parses a flat text representation of a math tree. For example, the

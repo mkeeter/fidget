@@ -65,72 +65,7 @@ where
 
 ////////////////////////////////////////////////////////////////////////////////
 
-/// A `Vec<V>` with strongly-typed indexes, used to improve the type-safety
-/// of data storage.
-///
-/// The `Index` type should be a wrapper around a `usize` and be convertible
-/// in both directions; it is typically passed around using `Copy`.  A suitable
-/// index type can be constructed with [`define_index`].
-#[derive(Clone, Debug)]
-pub struct IndexVec<V, I> {
-    data: Vec<V>,
-    _phantom: std::marker::PhantomData<*const I>,
-}
-
-impl<V, I> Default for IndexVec<V, I> {
-    fn default() -> Self {
-        Self {
-            data: vec![],
-            _phantom: std::marker::PhantomData,
-        }
-    }
-}
-
-impl<V, I> std::iter::IntoIterator for IndexVec<V, I> {
-    type Item = V;
-    type IntoIter = std::vec::IntoIter<V>;
-    fn into_iter(self) -> Self::IntoIter {
-        self.data.into_iter()
-    }
-}
-
-impl<V, I> FromIterator<V> for IndexVec<V, I> {
-    fn from_iter<T: IntoIterator<Item = V>>(iter: T) -> Self {
-        Vec::from_iter(iter).into()
-    }
-}
-
-impl<V, I> std::ops::Index<I> for IndexVec<V, I>
-where
-    I: Index,
-{
-    type Output = V;
-    fn index(&self, i: I) -> &V {
-        &self.data[i.get()]
-    }
-}
-
-impl<V, I> std::ops::IndexMut<I> for IndexVec<V, I>
-where
-    I: Index,
-{
-    fn index_mut(&mut self, i: I) -> &mut V {
-        &mut self.data[i.get()]
-    }
-}
-
-impl<V, I> From<Vec<V>> for IndexVec<V, I> {
-    fn from(data: Vec<V>) -> Self {
-        Self {
-            data,
-            _phantom: std::marker::PhantomData,
-        }
-    }
-}
-
-////////////////////////////////////////////////////////////////////////////////
-
-/// Defines an index type suitable for use in an [`IndexMap`] or [`IndexVec`].
+/// Defines an index type suitable for use in an [`IndexMap`].
 macro_rules! define_index {
     ($name:ident, $doc:literal) => {
         #[doc = $doc]

@@ -395,8 +395,11 @@ impl Tree {
 
     /// Evaluates the given node with the provided values for X, Y, and Z.
     ///
-    /// This is extremely inefficient; consider converting the node into a
-    /// [`Shape`](crate::shape::Shape) and using its evaluators instead.
+    /// This is inefficient because it constructs a
+    /// [`VmFunction`](crate::vm::VmFunction) under the hood (and then discards
+    /// it); if you will be doing many evaluations, consider building a
+    /// [`Shape`](crate::shape::Shape) of some kind and using its evaluators
+    /// instead.
     ///
     /// ```
     /// # use fidget_core::context::Tree;
