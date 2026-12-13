@@ -550,7 +550,7 @@ impl TryFrom<Tree> for Var {
     }
 }
 
-/// See [`Context`](crate::Context) for documentation of these functions
+/// See [`Context`] for documentation of these functions
 #[allow(missing_docs)]
 impl Tree {
     pub fn x() -> Self {
