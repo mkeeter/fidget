@@ -1,6 +1,6 @@
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
 use fidget_core::{
-    context::{Context, Node},
+    context::Tree,
     eval::{Function, MathFunction},
     shape::{EzShape, Shape},
 };
@@ -8,12 +8,11 @@ use std::hint::black_box;
 
 pub fn run_bench<F: Function + MathFunction>(
     c: &mut Criterion,
-    ctx: Context,
-    node: Node,
+    tree: Tree,
     test_name: &'static str,
     name: &'static str,
 ) {
-    let shape_vm = &Shape::<F>::new(&ctx, node).unwrap();
+    let shape_vm = &Shape::<F>::from(&tree);
 
     let mut eval = Shape::<F>::new_float_slice_eval();
     let tape = shape_vm.ez_float_slice_tape();
@@ -34,29 +33,16 @@ pub fn test_single_fn<F: Function + MathFunction>(
     c: &mut Criterion,
     name: &'static str,
 ) {
-    let mut ctx = Context::new();
-    let x = ctx.x();
-    let f = ctx.sin(x).unwrap();
-
-    run_bench::<F>(c, ctx, f, "single function", name);
+    run_bench::<F>(c, Tree::x().sin(), "single function", name);
 }
 
 pub fn test_many_fn<F: Function + MathFunction>(
     c: &mut Criterion,
     name: &'static str,
 ) {
-    let mut ctx = Context::new();
-    let x = ctx.x();
-    let f = ctx.sin(x).unwrap();
-    let y = ctx.y();
-    let g = ctx.cos(y).unwrap();
-    let z = ctx.z();
-    let h = ctx.exp(z).unwrap();
+    let out = Tree::x().sin() + Tree::y().cos() + Tree::z().exp();
 
-    let out = ctx.add(f, g).unwrap();
-    let out = ctx.add(out, h).unwrap();
-
-    run_bench::<F>(c, ctx, out, "many functions", name);
+    run_bench::<F>(c, out, "many functions", name);
 }
 
 pub fn test_single_fns(c: &mut Criterion) {

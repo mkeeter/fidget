@@ -73,7 +73,7 @@ impl ConstraintsApp {
         let cx = Tree::from(pc.x.var);
         let cy = Tree::from(pc.y.var);
 
-        let constraints = vec![
+        let constraints = [
             (ax.square() + ay.square()).sqrt() - 0.4,
             ((ax - bx.clone()).square() + (ay - by.clone()).square()).sqrt()
                 - 0.5,

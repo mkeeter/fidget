@@ -210,7 +210,7 @@ pub trait MathFunction: Function {
     /// This is infallible because trees are always valid
     fn from_tree(t: &Tree) -> Self {
         Context::with_ctx(|mut ctx| {
-            let node = ctx.import(&t);
+            let node = ctx.import(t);
             Self::new(&ctx, &[node])
         })
     }

@@ -41,7 +41,7 @@ pub fn colonnade_voxel_exemplary(c: &mut Criterion) {
 
     #[cfg(feature = "jit")]
     {
-        let shape_jit = fidget::jit::JitShape::new(&ctx, root).unwrap();
+        let shape_jit = fidget::jit::JitShape::from(&tree);
         let shape_jit = shape_jit.bind(&vars).unwrap();
         group.bench_function("jit", move |b| {
             b.iter(|| {
