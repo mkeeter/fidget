@@ -202,16 +202,17 @@ pub trait Function: Send + Sync + Clone {
 /// A [`Function`] which can be built from a math expression
 pub trait MathFunction: Function {
     /// Builds a new function from the given context and node
-    fn new<'id>(ctx: &Context<'id>, nodes: &[Node<'id>]) -> Self
+    fn from_context<'id>(ctx: &Context<'id>, nodes: &[Node<'id>]) -> Self
     where
         Self: Sized;
+
     /// Builds a new math function from a [`Tree`]
     ///
     /// This is infallible because trees are always valid
     fn from_tree(t: &Tree) -> Self {
         Context::with_ctx(|mut ctx| {
             let node = ctx.import(t);
-            Self::new(&ctx, &[node])
+            Self::from_context(&ctx, &[node])
         })
     }
 
@@ -221,7 +222,7 @@ pub trait MathFunction: Function {
     fn from_trees(t: &[Tree]) -> Self {
         Context::with_ctx(|mut ctx| {
             let nodes = t.iter().map(|t| ctx.import(t)).collect::<Vec<_>>();
-            Self::new(&ctx, &nodes)
+            Self::from_context(&ctx, &nodes)
         })
     }
 }

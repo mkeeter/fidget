@@ -33,7 +33,6 @@ In this release, I rewrote the whole GPU API again!  Sorry!
   and easier to read
 - Add `Tree::eval_xyz` and `Tree::if_nonzero_else`, which forward to the
   relevant `Context` functions
-- Add `From<&Tree>` for `MathFunction` (to complement `From<Tree>`)
 - Add `MathFunction::from_tree` and `MathFunction::from_trees` helper functions,
   with a reasonable default implementation
 - Add `Tree::from_text` to match `Context::from_text`, and switch to using it in

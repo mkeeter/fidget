@@ -152,7 +152,8 @@ fn remap_xy(
 fn tree_len(_ctx: NativeCallContext, shape: Tree) -> i64 {
     fidget_core::Context::with_ctx(|mut ctx| {
         let n = ctx.import(&shape);
-        let (tape, _) = fidget_core::compiler::SsaTape::new(&ctx, &[n]);
+        let (tape, _) =
+            fidget_core::compiler::SsaTape::from_context(&ctx, &[n]);
         tape.len() as i64 - 1 // skip output node
     })
 }

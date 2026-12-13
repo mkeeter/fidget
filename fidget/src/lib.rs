@@ -139,7 +139,7 @@
 //! };
 //!
 //! let tree = Tree::x() + Tree::y();
-//! let shape = VmShape::from(tree);
+//! let shape = VmShape::from_tree(&tree);
 //! let mut eval = VmShape::new_float_slice_eval();
 //! let tape = shape.ez_float_slice_tape();
 //! let out = eval.eval(
@@ -168,7 +168,7 @@
 //! };
 //!
 //! let tree = Tree::x().min(Tree::y());
-//! let shape = VmShape::from(tree);
+//! let shape = VmShape::from_tree(&tree);
 //! let mut interval_eval = VmShape::new_interval_eval();
 //! let tape = shape.ez_interval_tape();
 //! let (out, trace) = interval_eval.eval(
@@ -196,7 +196,7 @@
 //! #     vm::VmShape
 //! # };
 //! # let tree = Tree::x().min(Tree::y());
-//! # let shape = VmShape::from(tree);
+//! # let shape = VmShape::from_tree(&tree);
 //! assert_eq!(shape.size(), 4); // min, X, Y, output
 //! # let mut interval_eval = VmShape::new_interval_eval();
 //! # let tape = shape.ez_interval_tape();
@@ -232,7 +232,7 @@
 //! let y = Tree::y();
 //! let tree = (x.square() + y.square()).sqrt() - 1.0;
 //! let cfg = RenderConfig::from_size(RenderSize::from(32));
-//! let shape = VmShape::from(tree);
+//! let shape = VmShape::from_tree(&tree);
 //! let bound_shape = shape.try_into().expect("shape has no vars");
 //! let out = cfg.run(bound_shape);
 //! let mut iter = out.iter();

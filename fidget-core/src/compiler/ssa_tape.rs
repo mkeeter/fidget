@@ -33,7 +33,10 @@ pub struct SsaTape {
 
 impl SsaTape {
     /// Flattens a subtree of the graph into straight-line code.
-    pub fn new<'id>(ctx: &Context<'id>, roots: &[Node<'id>]) -> (Self, VarMap) {
+    pub fn from_context<'id>(
+        ctx: &Context<'id>,
+        roots: &[Node<'id>],
+    ) -> (Self, VarMap) {
         let mut mapping = HashMap::new();
         let mut parent_count: HashMap<Node, usize> = HashMap::new();
         let mut slot_count = 0;
@@ -258,7 +261,7 @@ impl SsaTape {
     pub fn from_tree(t: &Tree) -> (Self, VarMap) {
         Context::with_ctx(|mut ctx| {
             let root = ctx.import(t);
-            Self::new(&ctx, &[root])
+            Self::from_context(&ctx, &[root])
         })
     }
 

@@ -936,7 +936,7 @@ where
         // Compare against the VmShape evaluator as a baseline.  It's possible
         // that S is also a VmShape, but this comparison isn't particularly
         // expensive, so we'll do it regardless.
-        let shape = VmShape::from(node);
+        let shape = VmShape::from_tree(&node);
         let mut eval = VmShape::new_interval_eval();
         let tape = shape.ez_interval_tape();
 

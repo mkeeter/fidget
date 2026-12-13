@@ -28,7 +28,7 @@
 //!     + Tree::y().square()
 //!     + Tree::z().square();
 //! let tree: Tree = radius_squared.sqrt() - 0.6;
-//! let shape = VmShape::from(tree);
+//! let shape = VmShape::from_tree(&tree);
 //! let bound_shape = shape.try_into().expect("no extra vars");
 //! let settings = Settings {
 //!     depth: 4,

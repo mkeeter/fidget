@@ -1659,7 +1659,7 @@ mod test {
             let c8 = ctx.sub(c7, r);
             let c9 = ctx.max(c8, c6);
 
-            VmData::<255>::new(&ctx, &[c9])
+            VmData::<255>::from_context(&ctx, &[c9])
         });
         assert_eq!(tape.len(), 9);
         assert_eq!(tape.vars.len(), 2);
@@ -1671,7 +1671,7 @@ mod test {
             let x = ctx.x();
             let x_squared = ctx.mul(x, x);
 
-            let tape = VmData::<255>::new(&ctx, &[x_squared]);
+            let tape = VmData::<255>::from_context(&ctx, &[x_squared]);
             assert_eq!(tape.len(), 3); // x, square, output
             assert_eq!(tape.vars.len(), 1);
         });

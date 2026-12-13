@@ -70,7 +70,7 @@ impl Cfg {
 
 fn check_hi<F: Function + MathFunction + RenderHints>() {
     let tree = Tree::from_text(HI.as_bytes()).unwrap();
-    let shape = Shape::<F>::from(&tree);
+    let shape = Shape::<F>::from_tree(&tree);
     const EXPECTED: &str = "
             .................#..............
             .................#..............
@@ -109,7 +109,7 @@ fn check_hi<F: Function + MathFunction + RenderHints>() {
 
 fn check_hi_wide<F: Function + MathFunction + RenderHints>() {
     let tree = Tree::from_text(HI.as_bytes()).unwrap();
-    let shape = Shape::<F>::from(&tree);
+    let shape = Shape::<F>::from_tree(&tree);
     const EXPECTED: &str = "
             .................................#..............................
             .................................#..............................
@@ -152,7 +152,7 @@ fn check_hi_wide<F: Function + MathFunction + RenderHints>() {
 
 fn check_hi_transformed<F: Function + MathFunction + RenderHints>() {
     let tree = Tree::from_text(HI.as_bytes()).unwrap();
-    let shape = Shape::<F>::from(&tree);
+    let shape = Shape::<F>::from_tree(&tree);
     let mut mat = nalgebra::Matrix3::<f32>::identity();
     mat.prepend_translation_mut(&nalgebra::Vector2::new(0.5, 0.5));
     mat.prepend_scaling_mut(0.5);
@@ -194,7 +194,7 @@ fn check_hi_transformed<F: Function + MathFunction + RenderHints>() {
 
 fn check_hi_bounded<F: Function + MathFunction + RenderHints>() {
     let tree = Tree::from_text(HI.as_bytes()).unwrap();
-    let shape = Shape::<F>::from(&tree);
+    let shape = Shape::<F>::from_tree(&tree);
     const EXPECTED: &str = "
             .###............................
             .###............................
@@ -239,7 +239,7 @@ fn check_hi_bounded<F: Function + MathFunction + RenderHints>() {
 
 fn check_quarter<F: Function + MathFunction + RenderHints>() {
     let tree = Tree::from_text(QUARTER.as_bytes()).unwrap();
-    let shape = Shape::<F>::from(&tree);
+    let shape = Shape::<F>::from_tree(&tree);
     const EXPECTED: &str = "
             ................................
             ................................
@@ -279,7 +279,7 @@ fn check_quarter<F: Function + MathFunction + RenderHints>() {
 fn check_circle_var<F: Function + MathFunction + RenderHints>() {
     let v = Var::new();
     let root = (Tree::x().square() + Tree::y().square()).sqrt() - v;
-    let shape = Shape::<F>::from(&root);
+    let shape = Shape::<F>::from_tree(&root);
     const EXPECTED_075: &str = "
             ................................
             ................................
@@ -365,7 +365,7 @@ fn check_circle_var<F: Function + MathFunction + RenderHints>() {
 
 fn check_neg_infinity<F: Function + MathFunction + RenderHints>() {
     let root = Tree::constant(-f32::INFINITY);
-    let shape = Shape::<F>::from(&root).try_into().unwrap();
+    let shape = Shape::<F>::from_tree(&root).try_into().unwrap();
 
     let cfg = RenderConfig {
         pixel_perfect: true,

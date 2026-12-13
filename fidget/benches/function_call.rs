@@ -12,8 +12,7 @@ pub fn run_bench<F: Function + MathFunction>(
     test_name: &'static str,
     name: &'static str,
 ) {
-    let shape_vm = &Shape::<F>::from(&tree);
-
+    let shape_vm = &Shape::<F>::from_tree(&tree);
     let mut eval = Shape::<F>::new_float_slice_eval();
     let tape = shape_vm.ez_float_slice_tape();
 

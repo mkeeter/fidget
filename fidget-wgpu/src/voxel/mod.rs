@@ -102,9 +102,8 @@ mod test {
 
         // Render and accumulate each shape
         for (shape, _) in shapes {
-            let shape = gpu
-                .build_render_shape(&VmShape::from(shape.clone()))
-                .unwrap();
+            let shape =
+                gpu.build_render_shape(&VmShape::from_tree(shape)).unwrap();
             voxel_ctx
                 .submit(&shape, settings, &mut workspace, &mut buffers)
                 .unwrap();
@@ -122,14 +121,14 @@ mod test {
             .iter()
             .map(|(_, c)| match c {
                 ShapeColor::Rgb { r, g, b } => ShapeColor::Rgb {
-                    r: VmShape::from(r.clone()),
-                    g: VmShape::from(g.clone()),
-                    b: VmShape::from(b.clone()),
+                    r: VmShape::from_tree(r),
+                    g: VmShape::from_tree(g),
+                    b: VmShape::from_tree(b),
                 },
                 ShapeColor::Hsl { h, s, l } => ShapeColor::Hsl {
-                    h: VmShape::from(h.clone()),
-                    s: VmShape::from(s.clone()),
-                    l: VmShape::from(l.clone()),
+                    h: VmShape::from_tree(h),
+                    s: VmShape::from_tree(s),
+                    l: VmShape::from_tree(l),
                 },
             })
             .collect::<Vec<_>>();

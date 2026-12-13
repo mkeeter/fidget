@@ -561,7 +561,7 @@ mod test {
     #[test]
     fn test_tile_queues() {
         let x = Tree::x();
-        let shape = VmShape::from(&x).try_into().unwrap();
+        let shape = VmShape::from_tree(&x).try_into().unwrap();
 
         let cfg = RenderConfig::from_size(128.into()); // very small
         let image = cfg.run(shape);
@@ -571,7 +571,7 @@ mod test {
     #[test]
     fn cancel_render() {
         let x = Tree::x();
-        let shape = VmShape::from(&x).try_into().unwrap();
+        let shape = VmShape::from_tree(&x).try_into().unwrap();
 
         let render_cfg = RenderConfig::from_size(64.into());
         let eval_cfg = EvalConfig::default();
@@ -584,7 +584,7 @@ mod test {
     fn shape_with_var() {
         let var = Var::new();
         let s = Tree::x() - var;
-        let shape = VmShape::from(&s);
+        let shape = VmShape::from_tree(&s);
 
         let cfg = RenderConfig::from_size(64.into());
 

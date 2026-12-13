@@ -258,8 +258,8 @@ impl<const N: usize> RenderHints for GenericVmFunction<N> {
 }
 
 impl<const N: usize> MathFunction for GenericVmFunction<N> {
-    fn new<'id>(ctx: &Context<'id>, nodes: &[Node<'id>]) -> Self {
-        let d = VmData::new(ctx, nodes);
+    fn from_context<'id>(ctx: &Context<'id>, nodes: &[Node<'id>]) -> Self {
+        let d = VmData::from_context(ctx, nodes);
         Self(d.into())
     }
 }

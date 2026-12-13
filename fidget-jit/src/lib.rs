@@ -11,7 +11,7 @@
 //! use fidget_jit::JitShape;
 //!
 //! let tree = Tree::x() + Tree::y();
-//! let shape = JitShape::from(tree);
+//! let shape = JitShape::from_tree(&tree);
 //!
 //! // Generate machine code to execute the tape
 //! let tape = shape.ez_point_tape();
@@ -1022,8 +1022,8 @@ impl RenderHints for JitFunction {
 }
 
 impl MathFunction for JitFunction {
-    fn new<'id>(ctx: &Context<'id>, nodes: &[Node<'id>]) -> Self {
-        JitFunction(GenericVmFunction::new(ctx, nodes))
+    fn from_context<'id>(ctx: &Context<'id>, nodes: &[Node<'id>]) -> Self {
+        JitFunction(GenericVmFunction::from_context(ctx, nodes))
     }
 }
 

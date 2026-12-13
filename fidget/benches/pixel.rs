@@ -7,7 +7,7 @@ const PROSPERO: &str = include_str!("../../models/prospero.vm");
 pub fn prospero_exemplary(c: &mut Criterion) {
     let tree = fidget::context::Tree::from_text(PROSPERO.as_bytes()).unwrap();
     let shape_vm =
-        &BoundShape::try_from(fidget::vm::VmShape::from(&tree)).unwrap();
+        &BoundShape::try_from(fidget::vm::VmShape::from_tree(&tree)).unwrap();
 
     let mut group = c.benchmark_group("prospero-exemplary");
     let cfg = &fidget::raster::pixel::RenderConfig::from_size(1024.into());
@@ -21,7 +21,8 @@ pub fn prospero_exemplary(c: &mut Criterion) {
     #[cfg(feature = "jit")]
     {
         let shape_jit =
-            &BoundShape::try_from(fidget::jit::JitShape::from(&tree)).unwrap();
+            &BoundShape::try_from(fidget::jit::JitShape::from_tree(&tree))
+                .unwrap();
         group.bench_function("jit", move |b| {
             b.iter(|| {
                 let tape = shape_jit.clone();
@@ -34,11 +35,11 @@ pub fn prospero_exemplary(c: &mut Criterion) {
 pub fn prospero_size_sweep(c: &mut Criterion) {
     let tree = fidget::context::Tree::from_text(PROSPERO.as_bytes()).unwrap();
     let shape_vm =
-        &BoundShape::try_from(fidget::vm::VmShape::from(&tree)).unwrap();
+        &BoundShape::try_from(fidget::vm::VmShape::from_tree(&tree)).unwrap();
 
     #[cfg(feature = "jit")]
     let shape_jit =
-        &BoundShape::try_from(fidget::jit::JitShape::from(&tree)).unwrap();
+        &BoundShape::try_from(fidget::jit::JitShape::from_tree(&tree)).unwrap();
 
     let mut group =
         c.benchmark_group("speed vs image size (prospero, 2d) (8 threads)");
@@ -68,11 +69,11 @@ pub fn prospero_size_sweep(c: &mut Criterion) {
 pub fn prospero_thread_sweep(c: &mut Criterion) {
     let tree = fidget::context::Tree::from_text(PROSPERO.as_bytes()).unwrap();
     let shape_vm =
-        &BoundShape::try_from(fidget::vm::VmShape::from(&tree)).unwrap();
+        &BoundShape::try_from(fidget::vm::VmShape::from_tree(&tree)).unwrap();
 
     #[cfg(feature = "jit")]
     let shape_jit =
-        &BoundShape::try_from(fidget::jit::JitShape::from(&tree)).unwrap();
+        &BoundShape::try_from(fidget::jit::JitShape::from_tree(&tree)).unwrap();
 
     let mut group =
         c.benchmark_group("speed vs threads (prospero, 2d) (1024 x 1024)");

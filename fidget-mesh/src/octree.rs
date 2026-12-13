@@ -1069,7 +1069,9 @@ mod test {
     /// # Panics
     /// If the tree uses variables
     fn tree_to_shape(t: Tree) -> BoundShape<'static, VmFunction, f32> {
-        VmShape::from(t).try_into().expect("no variables allowed")
+        VmShape::from_tree(&t)
+            .try_into()
+            .expect("no variables allowed")
     }
 
     fn sphere(center: [f32; 3], radius: f32) -> Tree {
@@ -1479,7 +1481,7 @@ mod test {
     #[test]
     fn test_colonnade_manifold() {
         let root = Tree::from_text(COLONNADE.as_bytes()).unwrap();
-        let tape = VmShape::from(&root);
+        let tape = VmShape::from_tree(&root);
         let shape = tape.try_into().unwrap();
 
         for threads in [None, Some(&ThreadPool::Global)] {
@@ -1503,7 +1505,7 @@ mod test {
     #[test]
     fn colonnade_bounds() {
         let root = Tree::from_text(COLONNADE.as_bytes()).unwrap();
-        let tape = VmShape::from(&root);
+        let tape = VmShape::from_tree(&root);
         let shape = tape.try_into().unwrap();
 
         for threads in [None, Some(&ThreadPool::Global)] {
@@ -1532,7 +1534,7 @@ mod test {
     #[test]
     fn bear_bounds() {
         let root = Tree::from_text(BEAR.as_bytes()).unwrap();
-        let tape = VmShape::from(&root);
+        let tape = VmShape::from_tree(&root);
         let shape = tape.try_into().unwrap();
 
         for threads in [None, Some(&ThreadPool::Global)] {
@@ -1657,7 +1659,7 @@ mod test {
         let v = Var::new();
         let c = Tree::from(v);
         let sphere = (x.square() + y.square() + z.square()).sqrt() - c;
-        let shape = VmShape::from(sphere);
+        let shape = VmShape::from_tree(&sphere);
 
         for threads in [None, Some(&ThreadPool::Global)] {
             let settings = Settings {

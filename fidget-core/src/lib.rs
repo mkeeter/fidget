@@ -10,7 +10,7 @@
 //! let y = Tree::y();
 //! let circle = (x.square() + y.square()).sqrt() - 1.0;
 //!
-//! let shape = VmShape::from(&circle);
+//! let shape = VmShape::from_tree(&circle);
 //! let mut eval = VmShape::new_point_eval();
 //! let tape = shape.ez_point_tape();
 //!

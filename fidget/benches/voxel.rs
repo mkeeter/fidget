@@ -6,7 +6,7 @@ const COLONNADE: &str = include_str!("../../models/colonnade.vm");
 pub fn colonnade_voxel_exemplary(c: &mut Criterion) {
     let tree = fidget::context::Tree::from_text(COLONNADE.as_bytes()).unwrap();
     let vars = Default::default();
-    let shape_vm = &fidget::vm::VmShape::from(&tree);
+    let shape_vm = &fidget::vm::VmShape::from_tree(&tree);
     let shape_vm = shape_vm.bind(&vars).unwrap();
 
     let mut group = c.benchmark_group("colonnade-voxel-exemplary");
@@ -41,7 +41,7 @@ pub fn colonnade_voxel_exemplary(c: &mut Criterion) {
 
     #[cfg(feature = "jit")]
     {
-        let shape_jit = fidget::jit::JitShape::from(&tree);
+        let shape_jit = fidget::jit::JitShape::from_tree(&tree);
         let shape_jit = shape_jit.bind(&vars).unwrap();
         group.bench_function("jit", move |b| {
             b.iter(|| {

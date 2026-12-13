@@ -28,7 +28,7 @@ pub fn eval_script(s: &str) -> Result<JsTree, String> {
 /// Serializes a `JsTree` into a `bincode`-packed `VmData`
 #[wasm_bindgen]
 pub fn serialize_into_tape(t: JsTree) -> Result<Vec<u8>, String> {
-    let shape = VmShape::from(&t.0);
+    let shape = VmShape::from_tree(&t.0);
     let vm_data = shape.inner().data();
     bincode::serialize(&vm_data).map_err(|e| format!("{e}"))
 }

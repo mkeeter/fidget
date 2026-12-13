@@ -429,7 +429,8 @@ mod test {
         let (x, y, z) = Tree::axes();
         let sphere =
             (x.square() + y.square() + z.square()).sqrt() - Tree::constant(0.5);
-        let vm_shape = VmShape::from(sphere.min(z));
+        let cut = sphere.min(z);
+        let vm_shape = VmShape::from_tree(&cut);
         let shape = gpu.build_render_shape(&vm_shape).unwrap();
 
         voxel_ctx

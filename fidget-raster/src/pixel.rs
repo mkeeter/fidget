@@ -523,7 +523,7 @@ mod test {
     #[test]
     fn render2d_cancel() {
         let root = Tree::from_text(HI.as_bytes()).unwrap();
-        let shape = Shape::<VmFunction>::from(&root)
+        let shape = Shape::<VmFunction>::from_tree(&root)
             .try_into()
             .expect("no vars");
 
@@ -538,7 +538,7 @@ mod test {
     fn shape_with_var() {
         let var = Var::new();
         let s = Tree::x() - var;
-        let shape = VmShape::from(&s);
+        let shape = VmShape::from_tree(&s);
 
         let cfg = RenderConfig::from_size(64.into());
         let mut vars = ShapeVars::new();
@@ -550,7 +550,7 @@ mod test {
     #[test]
     fn render_config_z() {
         let z = Tree::z();
-        let shape = VmShape::from(&z);
+        let shape = VmShape::from_tree(&z);
 
         let out = RenderConfig {
             z: -1.0,

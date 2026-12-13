@@ -59,7 +59,7 @@
 //!
 //! // Per-shape setup
 //! let x = fidget_core::context::Tree::x();
-//! let shape = fidget_core::vm::VmShape::from(x);
+//! let shape = fidget_core::vm::VmShape::from_tree(&x);
 //! let render_shape = gpu.build_render_shape(&shape).unwrap();
 //!
 //! // Select our render size
@@ -104,7 +104,7 @@
 //! # let ctx = Context::new(&gpu);
 //! # let mut workspace = ctx.workspace();
 //! # let x = fidget_core::context::Tree::x();
-//! # let shape = fidget_core::vm::VmShape::from(x);
+//! # let shape = fidget_core::vm::VmShape::from_tree(&x);
 //! # let render_shape = gpu.build_render_shape(&shape).unwrap();
 //! # let mut buffers = ctx.buffers(128.into()).unwrap();
 //! # let mut out = gpu.read_buffer_for(buffers.output());
@@ -153,7 +153,7 @@
 //! # let ctx = Context::new(&gpu);
 //! # let mut workspace = ctx.workspace();
 //! # let x = fidget_core::context::Tree::x();
-//! # let shape = fidget_core::vm::VmShape::from(x);
+//! # let shape = fidget_core::vm::VmShape::from_tree(&x);
 //! # let render_shape = gpu.build_render_shape(&shape).unwrap();
 //! # let mut buffers = ctx.buffers(128.into()).unwrap();
 //! # let mut out = gpu.read_buffer_for(buffers.output());

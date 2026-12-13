@@ -893,18 +893,18 @@ fn main() -> Result<()> {
                 if matches!(settings.eval, EvalMode::Jit) {
                     bail!("can't combine --wgpu and --jit");
                 }
-                let shape = fidget::vm::VmShape::from(&tree);
+                let shape = fidget::vm::VmShape::from_tree(&tree);
                 run2d_wgpu(shape, t, &settings, mode, threads.as_ref())?
             } else {
                 match settings.eval {
                     #[cfg(feature = "jit")]
                     EvalMode::Jit => {
-                        let shape = fidget::jit::JitShape::from(&tree);
+                        let shape = fidget::jit::JitShape::from_tree(&tree);
                         info!("Built shape in {:?}", start.elapsed());
                         run2d(shape, t, &settings, mode, threads.as_ref())
                     }
                     EvalMode::Vm => {
-                        let shape = fidget::vm::VmShape::from(&tree);
+                        let shape = fidget::vm::VmShape::from_tree(&tree);
                         info!("Built shape in {:?}", start.elapsed());
                         run2d(shape, t, &settings, mode, threads.as_ref())
                     }
@@ -1017,13 +1017,13 @@ fn main() -> Result<()> {
                 if matches!(settings.eval, EvalMode::Jit) {
                     bail!("can't combine --wgpu and --jit");
                 }
-                let shape = fidget::vm::VmShape::from(&tree);
+                let shape = fidget::vm::VmShape::from_tree(&tree);
                 run3d_wgpu(shape, t, &settings, depth, mode, zflatten)?
             } else {
                 let image = match settings.eval {
                     #[cfg(feature = "jit")]
                     EvalMode::Jit => {
-                        let shape = fidget::jit::JitShape::from(&tree);
+                        let shape = fidget::jit::JitShape::from_tree(&tree);
                         info!("Built shape in {:?}", start.elapsed());
                         run3d(
                             shape,
@@ -1035,7 +1035,7 @@ fn main() -> Result<()> {
                         )
                     }
                     EvalMode::Vm => {
-                        let shape = fidget::vm::VmShape::from(&tree);
+                        let shape = fidget::vm::VmShape::from_tree(&tree);
                         info!("Built shape in {:?}", start.elapsed());
                         run3d(
                             shape,
@@ -1068,12 +1068,12 @@ fn main() -> Result<()> {
             let (mesh, octree_time, mesh_time) = match settings.eval {
                 #[cfg(feature = "jit")]
                 EvalMode::Jit => {
-                    let shape = fidget::jit::JitShape::from(&tree);
+                    let shape = fidget::jit::JitShape::from_tree(&tree);
                     info!("Built shape in {:?}", start.elapsed());
                     run_mesh(shape, &settings)
                 }
                 EvalMode::Vm => {
-                    let shape = fidget::vm::VmShape::from(&tree);
+                    let shape = fidget::vm::VmShape::from_tree(&tree);
                     info!("Built shape in {:?}", start.elapsed());
                     run_mesh(shape, &settings)
                 }

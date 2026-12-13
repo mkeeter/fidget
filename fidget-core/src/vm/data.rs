@@ -73,8 +73,11 @@ pub struct VmData<const N: usize = { u8::MAX as usize }> {
 
 impl<const N: usize> VmData<N> {
     /// Builds a new tape for the given node
-    pub fn new<'id>(context: &Context<'id>, nodes: &[Node<'id>]) -> Self {
-        let (ssa, vars) = SsaTape::new(context, nodes);
+    pub fn from_context<'id>(
+        context: &Context<'id>,
+        nodes: &[Node<'id>],
+    ) -> Self {
+        let (ssa, vars) = SsaTape::from_context(context, nodes);
         let asm = RegTape::new::<N>(&ssa);
         Self {
             ssa,
@@ -87,7 +90,7 @@ impl<const N: usize> VmData<N> {
     pub fn from_tree(t: &Tree) -> Self {
         Context::with_ctx(|mut ctx| {
             let root = ctx.import(t);
-            Self::new(&ctx, &[root])
+            Self::from_context(&ctx, &[root])
         })
     }
 
@@ -419,6 +422,7 @@ mod test {
 
     #[test]
     fn simplify_reg_count_change() {
+        // TODO use trees instead?
         let (data3, data2) = Context::with_ctx(|mut ctx| {
             let x = ctx.x();
             let y = ctx.y();
@@ -426,8 +430,8 @@ mod test {
             let xy = ctx.add(x, y);
             let xyz = ctx.add(xy, z);
 
-            let data3 = VmData::<3>::new(&ctx, &[xyz]);
-            let data2 = VmData::<2>::new(&ctx, &[xyz]);
+            let data3 = VmData::<3>::from_context(&ctx, &[xyz]);
+            let data2 = VmData::<2>::from_context(&ctx, &[xyz]);
             (data3, data2)
         });
 
