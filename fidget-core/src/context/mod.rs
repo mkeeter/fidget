@@ -62,6 +62,49 @@ impl<'id> Node<'id> {
 /// Items in the context are accessed with [`Node`] keys, which are simple
 /// handles into an internal map.  Inside the context, operations are
 /// represented with the [`Op`] type.
+///
+/// To do work using a `Context`, use [`Context::with_ctx`], which accepts a
+/// closure taking a single `mut Context` argument.  This is necessary to
+/// prevent nodes from leaking out of the scope in which they are valid.  It's
+/// expected that the closure will return a value that is _not_ scoped to that
+/// context, e.g. a shape or function object.
+///
+/// ```
+/// # use fidget_core::{Context, vm::VmFunction, eval::MathFunction};
+/// let f = Context::with_ctx(|mut ctx| {
+///     let x = ctx.x();
+///     VmFunction::from_context(&ctx, &[x])
+/// });
+/// // do something with `f` here!
+/// ```
+///
+/// To be more specific, `Node` keys are tied to a specific context by the `'id`
+/// lifetime, which is invariant.  It is not possible for nodes to be used
+/// across two different contexts, even if they are simultaneously live:
+///
+/// ```compile_fail
+/// # use fidget_core::Context;
+/// Context::with_ctx(|mut ctx_a| {
+///     let x = ctx_a.x();
+///     Context::with_ctx(|mut ctx_b| {
+///         let y = ctx_b.y();
+///         let sum = ctx_b.add(x, y); // fails because x is from ctx_a
+///     });
+/// });
+/// ```
+///
+/// Similarly, it's not possible for nodes to escape their context scope and be
+/// used elsewhere:
+/// ```compile_fail
+/// # use fidget_core::Context;
+/// let x = Context::with_ctx(|mut ctx_a| {
+///     ctx_a.x()
+/// });
+/// Context::with_ctx(|mut ctx_b| {
+///     let y = ctx_b.y();
+///     let sum = ctx_b.add(x, y); // fails because x is from ctx_a
+/// });
+/// ```
 #[derive(Debug)]
 pub struct Context<'id> {
     ops: IndexMap<Op<'id>, NodeId>,
