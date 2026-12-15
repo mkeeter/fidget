@@ -40,6 +40,10 @@ of `new` and `impl From`.  I expect the vast majority of library users to use
 `from_tree` everywhere and not need direct access to the `Context` type, but it
 remains public Just In Case.
 
+As a very not-recommended backdoor, `Context::new_without_node_safety` will
+build a context object without a lifetime brand.  This `Context` can be used
+anywhere, and will panic (or return an invalid node) if the caller mixes nodes.
+
 ## `fidget-wgpu` changes
 The overarching theme here is a single `trait Context` (no relation to the
 `fidget::Context`), which is used for all of the different rendering passes

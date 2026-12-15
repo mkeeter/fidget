@@ -1585,6 +1585,59 @@ impl<'id> Context<'id> {
         assert_eq!(stack.len(), 1);
         stack.pop().unwrap()
     }
+
+    /// Builds a context without a lifetime brand
+    ///
+    /// <div class="warning">
+    ///
+    /// This is **not recommended**; see the [`Context` docstring](Context) for
+    /// a detailed explanation.  It exists as a backdoor for library users who
+    /// need a long-lived `Context`.  If you find yourself using it, please open
+    /// an issue to discuss your specific architecture!
+    ///
+    /// </div>
+    ///
+    /// The compiler cannot check that nodes from this context will only be used
+    /// with this context; the example below compiles then panics at runtime:
+    ///
+    /// ```should_panic
+    /// # use fidget_core::Context;
+    /// let mut ctx_a = Context::new_without_node_safety();
+    /// let mut ctx_b = Context::new_without_node_safety();
+    /// let x = ctx_a.x();
+    /// ctx_b.get_op(x); // runtime panic
+    /// ```
+    ///
+    /// It is also possible for this kind of context to silently return invalid
+    /// nodes:
+    ///
+    /// ```
+    /// # use fidget_core::{context::Op, Context, var::Var};
+    /// let mut ctx_a = Context::new_without_node_safety();
+    /// let mut ctx_b = Context::new_without_node_safety();
+    /// let x = ctx_a.x();
+    /// let y = ctx_b.y();
+    /// assert_eq!(ctx_b.get_op(x), &Op::Input(Var::Y)); // uh oh!
+    /// ```
+    ///
+    /// Note that the compiler will still protect you from using unbranded nodes
+    /// in a branded context, e.g. this will fail to compile:
+    ///
+    /// ```compile_fail
+    /// # use fidget_core::Context;
+    /// let mut ctx_a = Context::new_without_node_safety();
+    /// let x = ctx_a.x();
+    /// Context::with_ctx(|mut ctx_b| {
+    ///     ctx_b.get_op(x);
+    /// });
+    /// ```
+    pub fn new_without_node_safety() -> Self {
+        Self {
+            ops: vec![],
+            index: HashMap::new(),
+            _brand: std::marker::PhantomData,
+        }
+    }
 }
 
 /// Error type for [`Context::from_text`] and [`Tree::from_text`]
