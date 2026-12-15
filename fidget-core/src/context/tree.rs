@@ -9,7 +9,7 @@ use std::{
     cmp::Ordering,
     collections::{HashMap, HashSet, hash_map::DefaultHasher},
     hash::Hasher,
-    io::{BufRead, BufReader, Read},
+    io::Read,
     sync::Arc,
 };
 
@@ -480,66 +480,9 @@ impl Tree {
     /// This representation is loosely defined and only intended for use in
     /// quick experiments.
     pub fn from_text<R: Read>(r: R) -> Result<Self, ParseError> {
-        let reader = BufReader::new(r);
-        let mut seen = HashMap::new();
-        let mut last = None;
-
-        for line in reader.lines().map(|line| line.unwrap()) {
-            if line.is_empty() || line.starts_with('#') {
-                continue;
-            }
-            let mut iter = line.split_whitespace();
-            let i: String = iter.next().unwrap().to_owned();
-            let opcode = iter.next().unwrap();
-
-            let mut pop = || -> Result<Tree, ParseError> {
-                let txt = iter.next().unwrap();
-                seen.get(txt)
-                    .cloned()
-                    .ok_or_else(|| ParseError::UnknownVariable(txt.to_string()))
-            };
-            let node = match opcode {
-                "const" => {
-                    Tree::constant(iter.next().unwrap().parse().unwrap())
-                }
-                "var-x" => Tree::x(),
-                "var-y" => Tree::y(),
-                "var-z" => Tree::z(),
-                "abs" => pop()?.abs(),
-                "neg" => pop()?.neg(),
-                "sqrt" => pop()?.sqrt(),
-                "square" => pop()?.square(),
-                "floor" => pop()?.floor(),
-                "ceil" => pop()?.ceil(),
-                "round" => pop()?.round(),
-                "sin" => pop()?.sin(),
-                "cos" => pop()?.cos(),
-                "tan" => pop()?.tan(),
-                "asin" => pop()?.asin(),
-                "acos" => pop()?.acos(),
-                "atan" => pop()?.atan(),
-                "ln" => pop()?.ln(),
-                "not" => pop()?.not(),
-                "rand" => pop()?.rand(),
-                "exp" => pop()?.exp(),
-                "add" => pop()?.add(pop()?),
-                "mul" => pop()?.mul(pop()?),
-                "min" => pop()?.min(pop()?),
-                "max" => pop()?.max(pop()?),
-                "div" => pop()?.div(pop()?),
-                "atan2" => pop()?.atan2(pop()?),
-                "sub" => pop()?.sub(pop()?),
-                "compare" => pop()?.compare(pop()?),
-                "mod" => pop()?.modulo(pop()?),
-                "and" => pop()?.and(pop()?),
-                "or" => pop()?.or(pop()?),
-                "mix" => pop()?.mix(pop()?),
-                op => return Err(ParseError::UnknownOpcode(op.to_owned())),
-            };
-            seen.insert(i, node.clone());
-            last = Some(node);
-        }
-        last.ok_or(ParseError::EmptyFile)
+        Context::with_ctx(|mut ctx| {
+            ctx.from_text(r).map(|root| ctx.export(root))
+        })
     }
 }
 
