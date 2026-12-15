@@ -15,11 +15,9 @@
 //!   [`Function`](crate::eval::Function) objects for evaluation.
 //!
 //! In other words, the typical workflow is `Tree → (Context, Node) → Function`.
-mod indexed;
 mod op;
 mod tree;
 
-use indexed::{Index, IndexMap, define_index};
 pub use op::{BinaryOpcode, Op, UnaryOpcode};
 pub use tree::{Tree, TreeOp};
 
@@ -33,22 +31,20 @@ use std::sync::Arc;
 use nalgebra::Matrix4;
 use ordered_float::OrderedFloat;
 
-define_index!(NodeId, "An index in the `Context::ops` map");
-
 /// Handle to a node within a particular [`Context`]
 ///
 /// The `'id` lifetime is used so that nodes cannot be used with contexts other
 /// than the one which created them.
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Hash, Ord, PartialOrd)]
 pub struct Node<'id> {
-    id: NodeId,
+    id: usize,
     _brand: Brand<'id>,
 }
 
 impl<'id> Node<'id> {
     /// Returns the inner `usize`
     fn get(&self) -> usize {
-        self.id.get()
+        self.id
     }
 }
 
@@ -107,7 +103,8 @@ impl<'id> Node<'id> {
 /// ```
 #[derive(Debug)]
 pub struct Context<'id> {
-    ops: IndexMap<Op<'id>, NodeId>,
+    ops: Vec<Op<'id>>,
+    index: HashMap<Op<'id>, usize>,
     _brand: Brand<'id>,
 }
 
@@ -118,7 +115,8 @@ impl<'id> Context<'id> {
     /// Entry point to do work within a context
     pub fn with_ctx<R>(f: impl for<'a> FnOnce(Context<'a>) -> R) -> R {
         f(Self {
-            ops: IndexMap::default(),
+            ops: vec![],
+            index: HashMap::new(),
             _brand: std::marker::PhantomData,
         })
     }
@@ -141,6 +139,18 @@ impl<'id> Context<'id> {
     /// Checks whether the context is empty
     pub fn is_empty(&self) -> bool {
         self.ops.is_empty()
+    }
+
+    fn insert_op(&mut self, op: Op<'id>) -> Node<'id> {
+        let id = *self.index.entry(op.clone()).or_insert_with(|| {
+            let out = self.ops.len();
+            self.ops.push(op);
+            out
+        });
+        Node {
+            id,
+            _brand: std::marker::PhantomData,
+        }
     }
 
     /// Looks up the constant associated with the given node.
@@ -207,10 +217,7 @@ impl<'id> Context<'id> {
     /// });
     /// ```
     pub fn var(&mut self, v: Var) -> Node<'id> {
-        Node {
-            id: self.ops.insert(Op::Input(v)),
-            _brand: std::marker::PhantomData,
-        }
+        self.insert_op(Op::Input(v))
     }
 
     /// Returns a 3-element array of `X`, `Y`, `Z` nodes
@@ -228,10 +235,7 @@ impl<'id> Context<'id> {
     /// assert_eq!(v, 3.0);
     /// ```
     pub fn constant(&mut self, f: f32) -> Node<'id> {
-        Node {
-            id: self.ops.insert(Op::Const(OrderedFloat(f))),
-            _brand: std::marker::PhantomData,
-        }
+        self.insert_op(Op::Const(OrderedFloat(f)))
     }
 
     ////////////////////////////////////////////////////////////////////////////
@@ -243,10 +247,7 @@ impl<'id> Context<'id> {
         if let Op::Const(a) = op_a {
             self.constant(op.eval(a.0))
         } else {
-            Node {
-                id: self.ops.insert(Op::Unary(op, a)),
-                _brand: std::marker::PhantomData,
-            }
+            self.insert_op(Op::Unary(op, a))
         }
     }
 
@@ -263,10 +264,7 @@ impl<'id> Context<'id> {
         if let (Op::Const(a), Op::Const(b)) = (op_a, op_b) {
             self.constant(op.eval(a.0, b.0))
         } else {
-            Node {
-                id: self.ops.insert(Op::Binary(op, a, b)),
-                _brand: std::marker::PhantomData,
-            }
+            self.insert_op(Op::Binary(op, a, b))
         }
     }
 
@@ -1055,7 +1053,7 @@ impl<'id> Context<'id> {
     /// Converts the entire context into a GraphViz drawing
     pub fn dot(&self) -> String {
         let mut out = "digraph mygraph{\n".to_owned();
-        for id in self.ops.keys() {
+        for id in 0..self.ops.len() {
             let node = Node {
                 id,
                 _brand: std::marker::PhantomData,
@@ -1129,7 +1127,7 @@ impl<'id> Context<'id> {
     pub fn get_op(&self, node: Node<'id>) -> &Op<'id> {
         // Infallible due to 'id brand
         self.ops
-            .get_by_index(node.id)
+            .get(node.id)
             .expect("node is invalid for this context")
     }
 
