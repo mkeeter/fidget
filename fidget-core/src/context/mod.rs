@@ -61,18 +61,7 @@ impl<'id> Node<'id> {
 ///
 /// To do work using a `Context`, use [`Context::with_ctx`], which accepts a
 /// closure taking a single `mut Context` argument.  This is necessary to
-/// prevent nodes from leaking out of the scope in which they are valid.  It's
-/// expected that the closure will return a value that is _not_ scoped to that
-/// context, e.g. a shape or function object.
-///
-/// ```
-/// # use fidget_core::{Context, vm::VmFunction, eval::MathFunction};
-/// let f = Context::with_ctx(|mut ctx| {
-///     let x = ctx.x();
-///     VmFunction::from_context(&ctx, &[x])
-/// });
-/// // do something with `f` here!
-/// ```
+/// prevent nodes from leaking out of the scope in which they are valid.
 ///
 /// To be more specific, `Node` keys are tied to a specific context by the `'id`
 /// lifetime, which is invariant.  It is not possible for nodes to be used
@@ -112,7 +101,19 @@ pub struct Context<'id> {
 type Brand<'id> = std::marker::PhantomData<fn(&'id ()) -> &'id ()>;
 
 impl<'id> Context<'id> {
-    /// Entry point to do work within a context
+    /// Do work within a temporary context
+    ///
+    /// It is expected that the `f` closure will return a value that is _not_
+    /// scoped to the context, e.g. a shape or function object
+    ///
+    /// ```
+    /// # use fidget_core::{Context, vm::VmFunction, eval::MathFunction};
+    /// let out = Context::with_ctx(|mut ctx| {
+    ///     let x = ctx.x();
+    ///     VmFunction::from_context(&ctx, &[x])
+    /// });
+    /// // do something with `out` here!
+    /// ```
     pub fn with_ctx<R>(f: impl for<'a> FnOnce(Context<'a>) -> R) -> R {
         f(Self {
             ops: vec![],
