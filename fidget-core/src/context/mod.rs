@@ -142,7 +142,7 @@ impl<'id> Context<'id> {
     }
 
     fn insert_op(&mut self, op: Op<'id>) -> Node<'id> {
-        let id = *self.index.entry(op.clone()).or_insert_with(|| {
+        let id = *self.index.entry(op).or_insert_with(|| {
             let out = self.ops.len();
             self.ops.push(op);
             out
