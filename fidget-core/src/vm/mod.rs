@@ -1,8 +1,7 @@
 //! Simple virtual machine for shape evaluation
 use crate::{
-    Context,
     compiler::RegOp,
-    context::Node,
+    context::{Context, Node},
     eval::{
         BulkEvalError, BulkEvaluator, BulkOutput, Function, MathFunction, Tape,
         Trace, TracingEvalError, TracingEvaluator,

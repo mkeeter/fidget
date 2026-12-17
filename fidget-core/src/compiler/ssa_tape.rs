@@ -1,8 +1,7 @@
 //use crate::vm::{RegisterAllocator, Tape as VmTape};
 use crate::{
-    Context,
     compiler::SsaOp,
-    context::{BinaryOpcode, Node, Op, Tree, UnaryOpcode},
+    context::{BinaryOpcode, Context, Node, Op, Tree, UnaryOpcode},
     var::VarMap,
 };
 use serde::{Deserialize, Serialize};

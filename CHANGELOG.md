@@ -44,6 +44,12 @@ As a very not-recommended backdoor, `Context::new_without_node_safety` will
 build a context object without a lifetime brand.  This `Context` can be used
 anywhere, and will panic (or return an invalid node) if the caller mixes nodes.
 
+To emphasize this change, we no longer re-export `fidget::context::Context` as
+`fidget::Context`.  It's still available under the longer path, but the
+top-level export is now `fidget::Tree` (which remains available under the longer
+path of `fidget::context::Tree`).  Congratulations on the promotion,
+`fidget::Tree`!
+
 ## `fidget-wgpu` changes
 The overarching theme here is a single `trait Context` (no relation to the
 `fidget::Context`), which is used for all of the different rendering passes

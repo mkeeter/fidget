@@ -52,7 +52,7 @@
 #![warn(missing_docs)]
 
 pub mod context;
-pub use context::Context;
+pub use context::Tree;
 
 pub mod compiler;
 pub mod eval;

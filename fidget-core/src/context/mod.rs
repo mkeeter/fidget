@@ -68,7 +68,7 @@ impl<'id> Node<'id> {
 /// across two different contexts, even if they are simultaneously live:
 ///
 /// ```compile_fail
-/// # use fidget_core::Context;
+/// # use fidget_core::context::Context;
 /// Context::with_ctx(|mut ctx_a| {
 ///     let x = ctx_a.x();
 ///     Context::with_ctx(|mut ctx_b| {
@@ -81,7 +81,7 @@ impl<'id> Node<'id> {
 /// Similarly, it's not possible for nodes to escape their context scope and be
 /// used elsewhere:
 /// ```compile_fail
-/// # use fidget_core::Context;
+/// # use fidget_core::context::Context;
 /// let x = Context::with_ctx(|mut ctx_a| {
 ///     ctx_a.x()
 /// });
@@ -107,7 +107,7 @@ impl<'id> Context<'id> {
     /// scoped to the context, e.g. a shape or function object
     ///
     /// ```
-    /// # use fidget_core::{Context, vm::VmFunction, eval::MathFunction};
+    /// # use fidget_core::{context::Context, vm::VmFunction, eval::MathFunction};
     /// let out = Context::with_ctx(|mut ctx| {
     ///     let x = ctx.x();
     ///     VmFunction::from_context(&ctx, &[x])
@@ -1602,7 +1602,7 @@ impl<'id> Context<'id> {
     /// with this context; the example below compiles then panics at runtime:
     ///
     /// ```should_panic
-    /// # use fidget_core::Context;
+    /// # use fidget_core::context::Context;
     /// let mut ctx_a = Context::new_without_node_safety();
     /// let mut ctx_b = Context::new_without_node_safety();
     /// let x = ctx_a.x();
@@ -1613,7 +1613,7 @@ impl<'id> Context<'id> {
     /// nodes:
     ///
     /// ```
-    /// # use fidget_core::{context::Op, Context, var::Var};
+    /// # use fidget_core::{context::{Op, Context}, var::Var};
     /// let mut ctx_a = Context::new_without_node_safety();
     /// let mut ctx_b = Context::new_without_node_safety();
     /// let x = ctx_a.x();
@@ -1625,7 +1625,7 @@ impl<'id> Context<'id> {
     /// in a branded context, e.g. this will fail to compile:
     ///
     /// ```compile_fail
-    /// # use fidget_core::Context;
+    /// # use fidget_core::context::Context;
     /// let mut ctx_a = Context::new_without_node_safety();
     /// let x = ctx_a.x();
     /// Context::with_ctx(|mut ctx_b| {

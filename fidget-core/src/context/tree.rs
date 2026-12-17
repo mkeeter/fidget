@@ -646,7 +646,7 @@ impl std::ops::Neg for Tree {
 #[cfg(test)]
 mod test {
     use super::*;
-    use crate::Context;
+    use crate::context::Context;
     use std::hash::BuildHasher;
 
     #[test]
