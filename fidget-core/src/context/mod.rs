@@ -1657,27 +1657,6 @@ pub enum ParseError {
     EmptyFile,
 }
 
-/// Error for getting a constant from a node
-#[derive(thiserror::Error, Debug)]
-pub enum ConstError {
-    /// The given node is not a constant
-    #[error("node is not a constant")]
-    NotAConst,
-}
-
-/// Error indicating that the node is not a [`Var`]
-#[derive(thiserror::Error, Debug)]
-#[error("node does not have an associated variable")]
-pub struct NotAVar;
-
-/// Error for getting a [`Var`] from a node
-#[derive(thiserror::Error, Debug)]
-pub enum VarError {
-    /// Node is not a [`Var`]
-    #[error(transparent)]
-    NotAVar(#[from] NotAVar),
-}
-
 /// Error during tree-walking evaluation
 #[derive(thiserror::Error, Debug)]
 pub enum EvalError {

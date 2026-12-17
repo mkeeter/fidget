@@ -1,7 +1,11 @@
 //! Compiler infrastructure
 //!
 //! The Fidget compiler operates in several stages:
-//! - A math graph (specified as a [`Context`](crate::Context) and
+//!
+//! - A [`Tree`](crate::context::Tree) is imported into a
+//!   [`Context`](crate::context::Context), which performs deduplication,
+//!   constant folding, and other optimizations.
+//! - A math graph (specified as a [`Context`](crate::context::Context) and
 //!   [`Node`](crate::context::Node)) is flattened into an [`SsaTape`], i.e. a
 //!   set of operations in single-static assignment form.
 //! - The [`SsaTape`] goes through [register allocation](RegisterAllocator) and

@@ -45,10 +45,7 @@ build a context object without a lifetime brand.  This `Context` can be used
 anywhere, and will panic (or return an invalid node) if the caller mixes nodes.
 
 To emphasize this change, we no longer re-export `fidget::context::Context` as
-`fidget::Context`.  It's still available under the longer path, but the
-top-level export is now `fidget::Tree` (which remains available under the longer
-path of `fidget::context::Tree`).  Congratulations on the promotion,
-`fidget::Tree`!
+`fidget::Context`.  It's still available under the longer path.
 
 ## `fidget-wgpu` changes
 The overarching theme here is a single `trait Context` (no relation to the
@@ -97,6 +94,8 @@ details.
   many test functions
 - `Context::eval_xyz` now uses the `VmShape`'s point evaluator, instead of its
   own implementation
+- Remove `VarError` and `ConstError` in favor of returning an `Option<..>`
+- Remove `NotAVar` and `TryFrom<Tree> for Var` in favor of the plain `var()`
 
 # 0.5.1
 The most significant change in this version is unlocking all-GPU rendering: we

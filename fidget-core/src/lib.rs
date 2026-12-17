@@ -51,10 +51,8 @@
 //! ```
 #![warn(missing_docs)]
 
-pub mod context;
-pub use context::Tree;
-
 pub mod compiler;
+pub mod context;
 pub mod eval;
 pub mod render;
 pub mod rng;

@@ -1,7 +1,7 @@
 //! Context-free math trees
 use super::op::{BinaryOpcode, UnaryOpcode};
 use crate::{
-    context::{Context, EvalError, NotAVar, ParseError},
+    context::{Context, EvalError, ParseError},
     var::Var,
 };
 use ordered_float::OrderedFloat;
@@ -483,13 +483,6 @@ impl Tree {
         Context::with_ctx(|mut ctx| {
             ctx.from_text(r).map(|root| ctx.export(root))
         })
-    }
-}
-
-impl TryFrom<Tree> for Var {
-    type Error = NotAVar;
-    fn try_from(t: Tree) -> Result<Var, NotAVar> {
-        t.var().ok_or(NotAVar)
     }
 }
 

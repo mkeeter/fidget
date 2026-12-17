@@ -51,7 +51,7 @@
 //!
 //! While it's possible to use a `Context` directly, the lifetime tricks put
 //! significant limitations on `Context` APIs.  Specifically, all operations
-//! must occur in a [`Context::with_ctx`] block:
+//! must occur in a [`Context::with_ctx`](context::Context::with_ctx) block:
 //! ```
 //! use fidget::context::Context;
 //!
