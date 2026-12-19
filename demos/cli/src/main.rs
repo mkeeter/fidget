@@ -12,11 +12,7 @@ use env_logger::Env;
 use log::info;
 use zerocopy::IntoBytes;
 
-use fidget::{
-    context::{Context, Node},
-    rhai::FromDynamic,
-    wgpu::Context as _,
-};
+use fidget::{context::Tree, rhai::FromDynamic, wgpu::Context as _};
 
 /// Simple test program
 #[derive(Parser)]
@@ -801,7 +797,7 @@ fn run_mesh<F: fidget::eval::Function + fidget::render::RenderHints>(
     (mesh, octree_time, mesh_time)
 }
 
-fn load_script(settings: &ScriptSettings) -> Result<(Context, Node)> {
+fn load_script(settings: &ScriptSettings) -> Result<Tree> {
     let now = Instant::now();
     let mut file = std::fs::File::open(&settings.input)?;
     let ty = match settings.r#type {
@@ -825,8 +821,8 @@ fn load_script(settings: &ScriptSettings) -> Result<(Context, Node)> {
         }
         s => s,
     };
-    let (ctx, root) = match ty {
-        ScriptType::Vm => Context::from_text(&mut file)?,
+    let tree = match ty {
+        ScriptType::Vm => Tree::from_text(&mut file)?,
         ScriptType::Rhai => {
             let mut engine = fidget::rhai::engine();
             let mut script = String::new();
@@ -839,7 +835,7 @@ fn load_script(settings: &ScriptSettings) -> Result<(Context, Node)> {
                 move |ctx: rhai::NativeCallContext,
                       d: rhai::Dynamic|
                       -> Result<(), Box<rhai::EvalAltResult>> {
-                    let t = fidget::context::Tree::from_dynamic(&ctx, d, None)?;
+                    let t = Tree::from_dynamic(&ctx, d, None)?;
                     let mut out = out_.lock().unwrap();
                     if out.is_some() {
                         return Err("can only draw one shape".into());
@@ -850,9 +846,7 @@ fn load_script(settings: &ScriptSettings) -> Result<(Context, Node)> {
             );
             engine.run(&script)?;
             if let Some(tree) = out.lock().unwrap().take() {
-                let mut ctx = Context::new();
-                let node = ctx.import(&tree);
-                (ctx, node)
+                tree
             } else {
                 bail!("script must include a draw(tree) call");
             }
@@ -860,7 +854,7 @@ fn load_script(settings: &ScriptSettings) -> Result<(Context, Node)> {
         ScriptType::Auto => unreachable!(),
     };
     info!("Loaded file in {:?}", now.elapsed());
-    Ok((ctx, root))
+    Ok(tree)
 }
 
 fn main() -> Result<()> {
@@ -876,7 +870,7 @@ fn main() -> Result<()> {
             center,
             wgpu,
         } => {
-            let (ctx, root) = load_script(&settings.script)?;
+            let tree = load_script(&settings.script)?;
             let start = Instant::now();
             let s = 1.0 / settings.scale;
             let scale = nalgebra::Scale2::new(s, s);
@@ -899,18 +893,18 @@ fn main() -> Result<()> {
                 if matches!(settings.eval, EvalMode::Jit) {
                     bail!("can't combine --wgpu and --jit");
                 }
-                let shape = fidget::vm::VmShape::new(&ctx, root)?;
+                let shape = fidget::vm::VmShape::from_tree(&tree);
                 run2d_wgpu(shape, t, &settings, mode, threads.as_ref())?
             } else {
                 match settings.eval {
                     #[cfg(feature = "jit")]
                     EvalMode::Jit => {
-                        let shape = fidget::jit::JitShape::new(&ctx, root)?;
+                        let shape = fidget::jit::JitShape::from_tree(&tree);
                         info!("Built shape in {:?}", start.elapsed());
                         run2d(shape, t, &settings, mode, threads.as_ref())
                     }
                     EvalMode::Vm => {
-                        let shape = fidget::vm::VmShape::new(&ctx, root)?;
+                        let shape = fidget::vm::VmShape::from_tree(&tree);
                         info!("Built shape in {:?}", start.elapsed());
                         run2d(shape, t, &settings, mode, threads.as_ref())
                     }
@@ -976,7 +970,7 @@ fn main() -> Result<()> {
                 }
                 RenderMode3DArg::Normals => RenderMode3D::Normals { denoise },
             };
-            let (ctx, root) = load_script(&settings.script)?;
+            let tree = load_script(&settings.script)?;
             let start = Instant::now();
             let s = 1.0 / settings.scale;
             let scale = nalgebra::Scale3::new(s, s, s);
@@ -1023,13 +1017,13 @@ fn main() -> Result<()> {
                 if matches!(settings.eval, EvalMode::Jit) {
                     bail!("can't combine --wgpu and --jit");
                 }
-                let shape = fidget::vm::VmShape::new(&ctx, root)?;
+                let shape = fidget::vm::VmShape::from_tree(&tree);
                 run3d_wgpu(shape, t, &settings, depth, mode, zflatten)?
             } else {
                 let image = match settings.eval {
                     #[cfg(feature = "jit")]
                     EvalMode::Jit => {
-                        let shape = fidget::jit::JitShape::new(&ctx, root)?;
+                        let shape = fidget::jit::JitShape::from_tree(&tree);
                         info!("Built shape in {:?}", start.elapsed());
                         run3d(
                             shape,
@@ -1041,7 +1035,7 @@ fn main() -> Result<()> {
                         )
                     }
                     EvalMode::Vm => {
-                        let shape = fidget::vm::VmShape::new(&ctx, root)?;
+                        let shape = fidget::vm::VmShape::from_tree(&tree);
                         info!("Built shape in {:?}", start.elapsed());
                         run3d(
                             shape,
@@ -1069,17 +1063,17 @@ fn main() -> Result<()> {
             }
         }
         Command::Mesh { settings } => {
-            let (ctx, root) = load_script(&settings.script)?;
+            let tree = load_script(&settings.script)?;
             let start = Instant::now();
             let (mesh, octree_time, mesh_time) = match settings.eval {
                 #[cfg(feature = "jit")]
                 EvalMode::Jit => {
-                    let shape = fidget::jit::JitShape::new(&ctx, root)?;
+                    let shape = fidget::jit::JitShape::from_tree(&tree);
                     info!("Built shape in {:?}", start.elapsed());
                     run_mesh(shape, &settings)
                 }
                 EvalMode::Vm => {
-                    let shape = fidget::vm::VmShape::new(&ctx, root)?;
+                    let shape = fidget::vm::VmShape::from_tree(&tree);
                     info!("Built shape in {:?}", start.elapsed());
                     run_mesh(shape, &settings)
                 }

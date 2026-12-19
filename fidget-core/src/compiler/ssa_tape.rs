@@ -1,8 +1,7 @@
 //use crate::vm::{RegisterAllocator, Tape as VmTape};
 use crate::{
-    Context,
     compiler::SsaOp,
-    context::{BadNode, BinaryOpcode, Node, Op, UnaryOpcode},
+    context::{BinaryOpcode, Context, Node, Op, Tree, UnaryOpcode},
     var::VarMap,
 };
 use serde::{Deserialize, Serialize};
@@ -33,13 +32,10 @@ pub struct SsaTape {
 
 impl SsaTape {
     /// Flattens a subtree of the graph into straight-line code.
-    ///
-    /// This should always succeed unless the `root` is from a different
-    /// `Context`, in which case [`BadNode`] will be returned.
-    pub fn new(
-        ctx: &Context,
-        roots: &[Node],
-    ) -> Result<(Self, VarMap), BadNode> {
+    pub fn from_context<'id>(
+        ctx: &Context<'id>,
+        roots: &[Node<'id>],
+    ) -> (Self, VarMap) {
         let mut mapping = HashMap::new();
         let mut parent_count: HashMap<Node, usize> = HashMap::new();
         let mut slot_count = 0;
@@ -59,7 +55,7 @@ impl SsaTape {
             if !seen.insert(node) {
                 continue;
             }
-            let op = ctx.get_op(node).ok_or(BadNode)?;
+            let op = ctx.get_op(node);
             let prev = match op {
                 Op::Const(c) => mapping.insert(node, Slot::Immediate(c.0)),
                 _ => {
@@ -103,7 +99,7 @@ impl SsaTape {
                 continue;
             }
 
-            let op = ctx.get_op(node).unwrap();
+            let op = ctx.get_op(node);
             for child in op.iter_children() {
                 todo.push(child);
                 *parent_count.get_mut(&child).unwrap() -= 1;
@@ -250,14 +246,22 @@ impl SsaTape {
             tape.push(op);
         }
 
-        Ok((
+        (
             SsaTape {
                 tape,
                 choice_count,
                 output_count: roots.len(),
             },
             vars,
-        ))
+        )
+    }
+
+    /// Builds a new tape from a [`Tree`]
+    pub fn from_tree(t: &Tree) -> (Self, VarMap) {
+        Context::with_ctx(|mut ctx| {
+            let root = ctx.import(t);
+            Self::from_context(&ctx, &[root])
+        })
     }
 
     /// Checks whether the tape is empty
@@ -422,42 +426,30 @@ impl SsaTape {
 #[cfg(test)]
 mod test {
     use super::*;
+    use crate::context::Tree;
 
     #[test]
     fn test_ring() {
-        let mut ctx = Context::new();
-        let c0 = ctx.constant(0.5);
-        let x = ctx.x();
-        let y = ctx.y();
-        let x2 = ctx.square(x).unwrap();
-        let y2 = ctx.square(y).unwrap();
-        let r = ctx.add(x2, y2).unwrap();
-        let c6 = ctx.sub(r, c0).unwrap();
-        let c7 = ctx.constant(0.25);
-        let c8 = ctx.sub(c7, r).unwrap();
-        let c9 = ctx.max(c8, c6).unwrap();
+        let radius2 = Tree::x().square() + Tree::y().square();
+        let ring = (radius2.clone() - 0.5).max(0.25 - radius2);
 
-        let (tape, vs) = SsaTape::new(&ctx, &[c9]).unwrap();
+        let (tape, vs) = SsaTape::from_tree(&ring);
         assert_eq!(tape.len(), 9);
         assert_eq!(vs.len(), 2);
     }
 
     #[test]
     fn test_dupe() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let x_squared = ctx.mul(x, x).unwrap();
-
-        let (tape, vs) = SsaTape::new(&ctx, &[x_squared]).unwrap();
+        let x_squared = Tree::x().square();
+        let (tape, vs) = SsaTape::from_tree(&x_squared);
         assert_eq!(tape.len(), 3); // x, square, output
         assert_eq!(vs.len(), 1);
     }
 
     #[test]
     fn test_constant() {
-        let mut ctx = Context::new();
-        let p = ctx.constant(1.5);
-        let (tape, vs) = SsaTape::new(&ctx, &[p]).unwrap();
+        let p = Tree::constant(1.5);
+        let (tape, vs) = SsaTape::from_tree(&p);
         assert_eq!(tape.len(), 2); // CopyImm, output
         assert_eq!(vs.len(), 0);
     }

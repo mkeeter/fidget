@@ -73,7 +73,7 @@ impl ConstraintsApp {
         let cx = Tree::from(pc.x.var);
         let cy = Tree::from(pc.y.var);
 
-        let constraints = vec![
+        let constraints = [
             (ax.square() + ay.square()).sqrt() - 0.4,
             ((ax - bx.clone()).square() + (ay - by.clone()).square()).sqrt()
                 - 0.5,
@@ -82,13 +82,9 @@ impl ConstraintsApp {
             cy, // cy == 0
         ];
 
-        let mut ctx = fidget::Context::new();
         let constraints = constraints
-            .into_iter()
-            .map(|eqn| {
-                let root = ctx.import(&eqn);
-                fidget::vm::VmFunction::new(&ctx, &[root]).unwrap()
-            })
+            .iter()
+            .map(fidget::vm::VmFunction::from_tree)
             .collect::<Vec<_>>();
 
         Self {
@@ -169,7 +165,6 @@ impl eframe::App for ConstraintsApp {
                 // Initial values for parameters
                 let mut parameters = HashMap::new();
                 let mut constraints = self.constraints.clone();
-                let mut ctx = fidget::Context::new();
 
                 // Do an initial solve that forces the point to the cursor
                 for (point, (_, pos, dragged)) in self.points.iter().zip(&r) {
@@ -178,11 +173,8 @@ impl eframe::App for ConstraintsApp {
                         parameters
                             .insert(var, fidget::solver::Parameter::Free(p));
                         if *dragged {
-                            let v = ctx.var(var);
-                            let weight = ctx.sub(v, p).unwrap();
-                            let f =
-                                fidget::vm::VmFunction::new(&ctx, &[weight])
-                                    .unwrap();
+                            let weight = Tree::from(var) - p;
+                            let f = fidget::vm::VmFunction::from_tree(&weight);
                             constraints.push(f);
                         }
                     }

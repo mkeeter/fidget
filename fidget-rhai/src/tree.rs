@@ -149,14 +149,13 @@ fn remap_xy(
     Ok(shape.remap_xyz(x, y, Tree::z()))
 }
 
-fn tree_len(
-    _ctx: NativeCallContext,
-    shape: Tree,
-) -> Result<i64, Box<EvalAltResult>> {
-    let mut c = fidget_core::Context::new();
-    let n = c.import(&shape);
-    let (tape, _) = fidget_core::compiler::SsaTape::new(&c, &[n]).unwrap();
-    Ok(tape.len() as i64 - 1) // skip output node
+fn tree_len(_ctx: NativeCallContext, shape: Tree) -> i64 {
+    fidget_core::context::Context::with_ctx(|mut ctx| {
+        let n = ctx.import(&shape);
+        let (tape, _) =
+            fidget_core::compiler::SsaTape::from_context(&ctx, &[n]);
+        tape.len() as i64 - 1 // skip output node
+    })
 }
 
 macro_rules! define_binary_fns {

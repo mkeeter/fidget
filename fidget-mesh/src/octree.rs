@@ -1040,7 +1040,7 @@ mod test {
     use super::*;
     use crate::types::{Edge, X, Y, Z};
     use fidget_core::{
-        context::{Context, Tree},
+        context::Tree,
         render::ThreadPool,
         shape::EzShape,
         var::Var,
@@ -1069,7 +1069,9 @@ mod test {
     /// # Panics
     /// If the tree uses variables
     fn tree_to_shape(t: Tree) -> BoundShape<'static, VmFunction, f32> {
-        VmShape::from(t).try_into().expect("no variables allowed")
+        VmShape::from_tree(&t)
+            .try_into()
+            .expect("no variables allowed")
     }
 
     fn sphere(center: [f32; 3], radius: f32) -> Tree {
@@ -1473,11 +1475,13 @@ mod test {
         }
     }
 
+    const COLONNADE: &str = include_str!("../../models/colonnade.vm");
+    const BEAR: &str = include_str!("../../models/bear.vm");
+
     #[test]
     fn test_colonnade_manifold() {
-        const COLONNADE: &str = include_str!("../../models/colonnade.vm");
-        let (ctx, root) = Context::from_text(COLONNADE.as_bytes()).unwrap();
-        let tape = VmShape::new(&ctx, root).unwrap();
+        let root = Tree::from_text(COLONNADE.as_bytes()).unwrap();
+        let tape = VmShape::from_tree(&root);
         let shape = tape.try_into().unwrap();
 
         for threads in [None, Some(&ThreadPool::Global)] {
@@ -1500,9 +1504,8 @@ mod test {
 
     #[test]
     fn colonnade_bounds() {
-        const COLONNADE: &str = include_str!("../../models/colonnade.vm");
-        let (ctx, root) = Context::from_text(COLONNADE.as_bytes()).unwrap();
-        let tape = VmShape::new(&ctx, root).unwrap();
+        let root = Tree::from_text(COLONNADE.as_bytes()).unwrap();
+        let tape = VmShape::from_tree(&root);
         let shape = tape.try_into().unwrap();
 
         for threads in [None, Some(&ThreadPool::Global)] {
@@ -1530,9 +1533,8 @@ mod test {
 
     #[test]
     fn bear_bounds() {
-        const COLONNADE: &str = include_str!("../../models/bear.vm");
-        let (ctx, root) = Context::from_text(COLONNADE.as_bytes()).unwrap();
-        let tape = VmShape::new(&ctx, root).unwrap();
+        let root = Tree::from_text(BEAR.as_bytes()).unwrap();
+        let tape = VmShape::from_tree(&root);
         let shape = tape.try_into().unwrap();
 
         for threads in [None, Some(&ThreadPool::Global)] {
@@ -1657,7 +1659,7 @@ mod test {
         let v = Var::new();
         let c = Tree::from(v);
         let sphere = (x.square() + y.square() + z.square()).sqrt() - c;
-        let shape = VmShape::from(sphere);
+        let shape = VmShape::from_tree(&sphere);
 
         for threads in [None, Some(&ThreadPool::Global)] {
             let settings = Settings {

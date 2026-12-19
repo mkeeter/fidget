@@ -1,6 +1,6 @@
 //! Traits and data structures for function evaluation
 use crate::{
-    context::{BadNode, Context, Node, Tree},
+    context::{Context, Node, Tree},
     types::{Grad, Interval},
     var::VarMap,
     vm::BadTrace,
@@ -202,7 +202,7 @@ pub trait Function: Send + Sync + Clone {
 /// A [`Function`] which can be built from a math expression
 pub trait MathFunction: Function {
     /// Builds a new function from the given context and node
-    fn new(ctx: &Context, nodes: &[Node]) -> Result<Self, BadNode>
+    fn from_context<'id>(ctx: &Context<'id>, nodes: &[Node<'id>]) -> Self
     where
         Self: Sized;
 
@@ -210,17 +210,19 @@ pub trait MathFunction: Function {
     ///
     /// This is infallible because trees are always valid
     fn from_tree(t: &Tree) -> Self {
-        let mut ctx = Context::new();
-        let node = ctx.import(t);
-        Self::new(&ctx, &[node]).unwrap()
+        Context::with_ctx(|mut ctx| {
+            let node = ctx.import(t);
+            Self::from_context(&ctx, &[node])
+        })
     }
 
     /// Builds a new math function from a list of [`Tree`]
     ///
     /// This is infallible because trees are always valid
     fn from_trees(t: &[Tree]) -> Self {
-        let mut ctx = Context::new();
-        let nodes = t.iter().map(|t| ctx.import(t)).collect::<Vec<_>>();
-        Self::new(&ctx, &nodes).unwrap()
+        Context::with_ctx(|mut ctx| {
+            let nodes = t.iter().map(|t| ctx.import(t)).collect::<Vec<_>>();
+            Self::from_context(&ctx, &nodes)
+        })
     }
 }

@@ -25,43 +25,59 @@
 //! For example, a circle of radius `1` could be expressed as
 //! `sqrt(x*x + y*y) - 1`.
 //!
-//! Shapes are constructed within a
-//! [`fidget::context::Context`](crate::context::Context).  A context serves as
-//! an arena-style allocator, doing local deduplication and other simple
+//! Shapes are constructed using the [`Tree`](crate::context::Tree) type, which
+//! is a handle to a reference-counted graph of math operations.  Trees support
+//! operator overloading, though they are not `Copy`.
+//!
+//! ```
+//! use fidget::context::Tree;
+//!
+//! let circle = (Tree::x().square() + Tree::y().square()).sqrt() - 1;
+//! ```
+//!
+//! Users of the library are encouraged to use the `Tree` type as the first
+//! point of call, but additional options are presented below.
+//!
+//! ## Building expressions in a `Context`
+//! Trees pass through a [`fidget::context::Context`](crate::context::Context)
+//! as they are being converted into other types.  A context serves as an
+//! arena-style allocator, doing local deduplication and other simple
 //! optimizations (e.g. constant folding).
 //!
-//! Shapes can be constructed manually, using functions on a context:
+//! Within a context, [`Node`](fidget_core::context::Node) objects serve as
+//! unique handles.  Under the hood, a `Node` is simply an integer; we use a
+//! technique called "lifetime branding" to associated nodes with their context,
+//! so they can't be used elsewhere.
+//!
+//! While it's possible to use a `Context` directly, the lifetime tricks put
+//! significant limitations on `Context` APIs.  Specifically, all operations
+//! must occur in a [`Context::with_ctx`](context::Context::with_ctx) block:
 //! ```
 //! use fidget::context::Context;
 //!
-//! let mut ctx = Context::new();
-//! let x = ctx.x();
-//! let y = ctx.y();
-//! let sum = ctx.add(x, y)?;
-//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! let out = Context::with_ctx(|mut ctx| {
+//!     let x = ctx.x();
+//!     let x2 = ctx.square(x);
+//!     let y = ctx.y();
+//!     let y2 = ctx.square(y);
+//!     let sum = ctx.add(x2, y2);
+//!     let radius = ctx.sqrt(sum);
+//!     let circle = ctx.sub(radius, 1.0);
+//!     // do something with circle here, e.g. building a shape
+//! });
 //! ```
 //!
-//! This is efficient, but is awkward to write.  It's also possible to construct
-//! shapes without a [`Context`] using the [`Tree`](crate::context::Tree) type,
-//! then import the tree into a context:
-//! ```
-//! use fidget::context::{Context, Tree};
-//!
-//! let t = Tree::x() + Tree::y();
-//! let mut ctx = Context::new();
-//! let sum = ctx.import(&t);
-//! ```
-//!
+//! ## Building expressions from Rhai
 //! As a third alternative, Fidget includes bindings to [Rhai](https://rhai.rs),
 //! a simple Rust-native scripting language, in the [`fidget::rhai`
 //! namespace](crate::rhai).  These bindings allow shapes to be constructed from
 //! a script, adding flexibility:
 //!
 //! ```
-//! # use fidget::context::Context;
-//! let t = fidget::rhai::engine().eval("x + y").unwrap();
-//! let mut ctx = Context::new();
-//! let sum = ctx.import(&t);
+//! # use fidget::context::Tree;
+//! let circle: Tree = fidget::rhai::engine()
+//!     .eval("sqrt(x*x + y*y) - 1")
+//!     .unwrap();
 //! ```
 //!
 //! # Evaluation
@@ -123,7 +139,7 @@
 //! };
 //!
 //! let tree = Tree::x() + Tree::y();
-//! let shape = VmShape::from(tree);
+//! let shape = VmShape::from_tree(&tree);
 //! let mut eval = VmShape::new_float_slice_eval();
 //! let tape = shape.ez_float_slice_tape();
 //! let out = eval.eval(
@@ -152,7 +168,7 @@
 //! };
 //!
 //! let tree = Tree::x().min(Tree::y());
-//! let shape = VmShape::from(tree);
+//! let shape = VmShape::from_tree(&tree);
 //! let mut interval_eval = VmShape::new_interval_eval();
 //! let tape = shape.ez_interval_tape();
 //! let (out, trace) = interval_eval.eval(
@@ -180,7 +196,7 @@
 //! #     vm::VmShape
 //! # };
 //! # let tree = Tree::x().min(Tree::y());
-//! # let shape = VmShape::from(tree);
+//! # let shape = VmShape::from_tree(&tree);
 //! assert_eq!(shape.size(), 4); // min, X, Y, output
 //! # let mut interval_eval = VmShape::new_interval_eval();
 //! # let tape = shape.ez_interval_tape();
@@ -216,7 +232,7 @@
 //! let y = Tree::y();
 //! let tree = (x.square() + y.square()).sqrt() - 1.0;
 //! let cfg = RenderConfig::from_size(RenderSize::from(32));
-//! let shape = VmShape::from(tree);
+//! let shape = VmShape::from_tree(&tree);
 //! let bound_shape = shape.try_into().expect("shape has no vars");
 //! let out = cfg.run(bound_shape);
 //! let mut iter = out.iter();

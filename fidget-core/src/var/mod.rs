@@ -5,7 +5,7 @@
 //! it is wrapped in a [`Op::Input`](crate::context::Op::Input)) to evaluation
 //! (where [`Tape::vars`](crate::eval::Tape::vars) maps from `Var` to index in
 //! the argument list).
-use crate::context::{BadNode, Context, IntoNode, Node};
+use crate::context::{Context, IntoNode, Node};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -86,9 +86,9 @@ impl std::fmt::Display for Var {
     }
 }
 
-impl IntoNode for Var {
-    fn into_node(self, ctx: &mut Context) -> Result<Node, BadNode> {
-        Ok(ctx.var(self))
+impl<'id> IntoNode<'id> for Var {
+    fn into_node(self, ctx: &mut Context<'id>) -> Node<'id> {
+        ctx.var(self)
     }
 }
 

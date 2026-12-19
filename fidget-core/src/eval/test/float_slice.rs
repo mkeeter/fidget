@@ -179,7 +179,7 @@ impl<F: Function + MathFunction> TestFloatSlice<F> {
     pub fn test_f_shape_var() {
         let v = Var::new();
         let a = Tree::x() + Tree::y() + v;
-        let s = Shape::<F>::from(a);
+        let s = Shape::<F>::from_tree(&a);
 
         let mut eval = Shape::<F>::new_float_slice_eval();
         let tape = s.ez_float_slice_tape();
@@ -283,7 +283,7 @@ impl<F: Function + MathFunction> TestFloatSlice<F> {
         // that S is also a VmShape, but this comparison isn't particularly
         // expensive, so we'll do it regardless.
         use crate::vm::VmShape;
-        let shape = VmShape::from(&node);
+        let shape = VmShape::from_tree(&node);
         let mut eval = VmShape::new_float_slice_eval();
         let tape = shape.ez_float_slice_tape();
 

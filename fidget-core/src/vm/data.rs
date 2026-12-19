@@ -1,7 +1,7 @@
 //! General-purpose tapes for use during evaluation or further compilation
 use crate::{
     compiler::{RegOp, RegTape, RegisterAllocator, SsaOp, SsaTape},
-    context::{BadNode, Context, Node},
+    context::{Context, Node, Tree},
     var::VarMap,
     vm::Choice,
 };
@@ -45,9 +45,7 @@ use std::sync::Arc;
 /// };
 ///
 /// let tree = Tree::x() + Tree::y();
-/// let mut ctx = Context::new();
-/// let sum = ctx.import(&tree);
-/// let data = VmData::<255>::new(&ctx, &[sum])?;
+/// let data = VmData::<255>::from_tree(&tree);
 /// assert_eq!(data.len(), 4); // X, Y, (X + Y), and output
 ///
 /// let mut iter = data.iter_asm();
@@ -75,13 +73,24 @@ pub struct VmData<const N: usize = { u8::MAX as usize }> {
 
 impl<const N: usize> VmData<N> {
     /// Builds a new tape for the given node
-    pub fn new(context: &Context, nodes: &[Node]) -> Result<Self, BadNode> {
-        let (ssa, vars) = SsaTape::new(context, nodes)?;
+    pub fn from_context<'id>(
+        context: &Context<'id>,
+        nodes: &[Node<'id>],
+    ) -> Self {
+        let (ssa, vars) = SsaTape::from_context(context, nodes);
         let asm = RegTape::new::<N>(&ssa);
-        Ok(Self {
+        Self {
             ssa,
             asm,
             vars: vars.into(),
+        }
+    }
+
+    /// Builds a new tape from a [`Tree`]
+    pub fn from_tree(t: &Tree) -> Self {
+        Context::with_ctx(|mut ctx| {
+            let root = ctx.import(t);
+            Self::from_context(&ctx, &[root])
         })
     }
 
@@ -413,23 +422,18 @@ mod test {
 
     #[test]
     fn simplify_reg_count_change() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let y = ctx.y();
-        let z = ctx.z();
-        let xy = ctx.add(x, y).unwrap();
-        let xyz = ctx.add(xy, z).unwrap();
+        let xyz = Tree::x() + Tree::y() + Tree::z();
+        let data3 = VmData::<3>::from_tree(&xyz);
+        let data2 = VmData::<2>::from_tree(&xyz);
 
-        let data = VmData::<3>::new(&ctx, &[xyz]).unwrap();
-        assert_eq!(data.len(), 6); // 3x input, 2x add, 1x output
-        let next = data
+        assert_eq!(data3.len(), 6); // 3x input, 2x add, 1x output
+        let next = data3
             .simplify::<2>(&[], &mut Default::default(), Default::default())
             .unwrap();
         assert_eq!(next.len(), 8); // extra load + store
 
-        let data = VmData::<2>::new(&ctx, &[xyz]).unwrap();
-        assert_eq!(data.len(), 8);
-        let next = data
+        assert_eq!(data2.len(), 8);
+        let next = data2
             .simplify::<3>(&[], &mut Default::default(), Default::default())
             .unwrap();
         assert_eq!(next.len(), 6);

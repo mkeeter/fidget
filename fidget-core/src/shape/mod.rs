@@ -11,12 +11,10 @@
 //!
 //! ```rust
 //! use fidget_core::vm::VmShape;
-//! use fidget_core::context::Context;
+//! use fidget_core::context::Tree;
 //! use fidget_core::shape::EzShape;
 //!
-//! let mut ctx = Context::new();
-//! let x = ctx.x();
-//! let shape = VmShape::new(&ctx, x)?;
+//! let shape = VmShape::from_tree(&Tree::x());
 //!
 //! // Let's build a single point evaluator:
 //! let mut eval = VmShape::new_point_eval();
@@ -29,7 +27,7 @@
 //! ```
 
 use crate::{
-    context::{BadNode, Context, Node, Tree},
+    context::{Context, Node, Tree},
     eval::{
         BulkEvalError, BulkEvaluator, Function, MathFunction, Tape,
         TracingEvalError, TracingEvaluator,
@@ -327,9 +325,17 @@ impl<F: Function> EzShape<F> for Shape<F> {
 
 impl<F: MathFunction> Shape<F> {
     /// Builds a new shape from a math expression with default (X, Y, Z) axes
-    pub fn new(ctx: &Context, node: Node) -> Result<Self, BadNode> {
-        let f = F::new(ctx, &[node])?;
-        Ok(Self { f })
+    pub fn from_context<'id>(ctx: &Context<'id>, node: Node<'id>) -> Self {
+        let f = F::from_context(ctx, &[node]);
+        Self { f }
+    }
+
+    /// Converts a [`Tree`] to a [`Shape`] with default axes
+    pub fn from_tree(t: &Tree) -> Self {
+        Context::with_ctx(|mut ctx| {
+            let node = ctx.import(t);
+            Self::from_context(&ctx, node)
+        })
     }
 
     /// Raw constructor
@@ -339,24 +345,6 @@ impl<F: MathFunction> Shape<F> {
     pub fn new_raw(f: F) -> Self {
         assert_eq!(f.output_count(), 1);
         Self { f }
-    }
-}
-
-/// Converts a [`Tree`] to a [`Shape`] with the default axes
-impl<F: MathFunction> From<Tree> for Shape<F> {
-    fn from(t: Tree) -> Self {
-        let mut ctx = Context::new();
-        let node = ctx.import(&t);
-        Self::new(&ctx, node).unwrap()
-    }
-}
-
-/// Converts a [`Tree`] reference to a [`Shape`] with the default axes
-impl<'a, F: MathFunction> From<&'a Tree> for Shape<F> {
-    fn from(t: &'a Tree) -> Self {
-        let mut ctx = Context::new();
-        let node = ctx.import(t);
-        Self::new(&ctx, node).unwrap()
     }
 }
 
@@ -965,12 +953,9 @@ mod test {
     #[test]
     fn shape_vars() {
         let v = Var::new();
-        let s = Tree::x() + Tree::y() + v;
+        let sum = Tree::x() + Tree::y() + v;
+        let s = VmShape::from_tree(&sum);
 
-        let mut ctx = Context::new();
-        let s = ctx.import(&s);
-
-        let s = VmShape::new(&ctx, s).unwrap();
         let vs = s.inner().vars();
         assert_eq!(vs.len(), 3);
 
@@ -989,13 +974,10 @@ mod test {
     #[test]
     fn shape_bind() {
         let v = Var::new();
-        let s = Tree::x() + Tree::y() + v;
-
-        let mut ctx = Context::new();
-        let s = ctx.import(&s);
+        let sum = Tree::x() + Tree::y() + v;
+        let s = VmShape::from_tree(&sum);
 
         // Try the TryFrom conversion, which will fail
-        let s = VmShape::new(&ctx, s).unwrap();
         let Err(e) = BoundShape::try_from(s.clone()) else {
             panic!("expected error");
         };
@@ -1023,11 +1005,7 @@ mod test {
 
     #[test]
     fn shape_eval_bulk_size() {
-        let s = Tree::constant(1.0);
-        let mut ctx = Context::new();
-        let s = ctx.import(&s);
-
-        let s = VmShape::new(&ctx, s).unwrap();
+        let s = VmShape::from_tree(&Tree::constant(1.0));
         let tape = s.ez_float_slice_tape();
         let mut eval = VmShape::new_float_slice_eval();
         let out = eval

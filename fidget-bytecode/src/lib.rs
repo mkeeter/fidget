@@ -383,14 +383,12 @@ pub fn iter_ops<'a>() -> impl Iterator<Item = (&'a str, u8)> {
 #[cfg(test)]
 mod test {
     use super::*;
+    use fidget_core::context::Tree;
 
     #[test]
     fn simple_bytecode() {
-        let mut ctx = fidget_core::Context::new();
-        let x = ctx.x();
-        let c = ctx.constant(1.0);
-        let out = ctx.add(x, c).unwrap();
-        let data = VmData::<255>::new(&ctx, &[out]).unwrap();
+        let out = Tree::x() + 1.0;
+        let data = VmData::<255>::from_tree(&out);
         let bc = Bytecode::new(&data).unwrap();
         let mut iter = bc.data.iter();
         let mut next = || *iter.next().unwrap();
@@ -416,13 +414,8 @@ mod test {
     #[test]
     fn load_store() {
         // Build a bytecode tape with only 2 registers to test load and store
-        let mut ctx = fidget_core::Context::new();
-        let x = ctx.x();
-        let y = ctx.y();
-        let z = ctx.z();
-        let xy = ctx.max(x, y).unwrap();
-        let out = ctx.max(xy, z).unwrap();
-        let data = VmData::<2>::new(&ctx, &[out]).unwrap();
+        let out = Tree::x().max(Tree::y()).max(Tree::z());
+        let data = VmData::<2>::from_tree(&out);
         let bc = Bytecode::new(&data).unwrap();
         assert_eq!(bc.reg_count(), 2);
         assert_eq!(bc.mem_count(), 1);

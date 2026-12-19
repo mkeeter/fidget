@@ -66,9 +66,10 @@ fn test_args() -> Vec<f32> {
 
 /// Checks whether the given tree is constant-folded
 fn is_constant_folded(t: &Tree) -> bool {
-    let mut ctx = Context::new();
-    let node = ctx.import(t);
-    ctx.get_const(node).is_ok()
+    Context::with_ctx(|mut ctx| {
+        let node = ctx.import(t);
+        ctx.get_const(node).is_some()
+    })
 }
 
 /// Checks whether the given tree is a binary operation
@@ -76,9 +77,10 @@ fn is_constant_folded(t: &Tree) -> bool {
 /// This catches cases like `x*x` being optimized to `x**2` (which changes the
 /// interval result).
 fn is_binary_op(t: &Tree) -> bool {
-    let mut ctx = Context::new();
-    let node = ctx.import(t);
-    matches!(ctx.get_op(node).unwrap(), crate::context::Op::Binary(..))
+    Context::with_ctx(|mut ctx| {
+        let node = ctx.import(t);
+        matches!(ctx.get_op(node), crate::context::Op::Binary(..))
+    })
 }
 
 fn bind_xy<T: Tape, V, G: Into<V>>(tape: &T) -> Box<dyn Fn(G, G) -> [V; 2]> {

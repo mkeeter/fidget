@@ -292,19 +292,12 @@ pub fn solve<F: Function>(
 mod test {
     use super::*;
     use approx::{assert_relative_eq, relative_eq};
-    use fidget_core::{
-        context::{Context, Tree},
-        eval::MathFunction,
-        vm::VmFunction,
-    };
+    use fidget_core::{context::Tree, eval::MathFunction, vm::VmFunction};
 
     #[test]
     fn basic_solver() {
         let eqn = Tree::x() + Tree::y();
-        let mut ctx = Context::new();
-        let root = ctx.import(&eqn);
-
-        let f = VmFunction::new(&ctx, &[root]).unwrap();
+        let f = VmFunction::from_tree(&eqn);
         let mut values = HashMap::new();
         values.insert(Var::X, Parameter::Free(0.0));
         values.insert(Var::Y, Parameter::Fixed(-1.0));
@@ -320,10 +313,7 @@ mod test {
         for v in &vs[1..] {
             root += Tree::from(*v);
         }
-        let mut ctx = Context::new();
-        let root = ctx.import(&root);
-
-        let f = VmFunction::new(&ctx, &[root]).unwrap();
+        let f = VmFunction::from_tree(&root);
         let mut values = HashMap::new();
         for (i, &v) in vs.iter().enumerate() {
             values.insert(v, Parameter::Free(i as f32));
@@ -341,11 +331,9 @@ mod test {
     fn four_vars_independent() {
         let vs = (0..4).map(|_| Var::new()).collect::<Vec<Var>>();
         let mut eqns = vec![];
-        let mut ctx = Context::new();
         for (i, &v) in vs.iter().enumerate() {
             let eqn = Tree::from(v) - Tree::from(i as f32);
-            let root = ctx.import(&eqn);
-            let f = VmFunction::new(&ctx, &[root]).unwrap();
+            let f = VmFunction::from_tree(&eqn);
             eqns.push(f);
         }
 
@@ -362,17 +350,13 @@ mod test {
 
     #[test]
     fn xy_nonlinear() {
-        let constraints = vec![
+        let constraints = [
             (Tree::x() * 2 + Tree::y() * 3) * (Tree::x() - Tree::y()) - 2,
             Tree::x() * 3 + Tree::y() - 5,
         ];
-        let mut ctx = Context::new();
         let eqns = constraints
-            .into_iter()
-            .map(|c| {
-                let root = ctx.import(&c);
-                VmFunction::new(&ctx, &[root]).unwrap()
-            })
+            .iter()
+            .map(VmFunction::from_tree)
             .collect::<Vec<_>>();
 
         let mut values = HashMap::new();
@@ -390,15 +374,10 @@ mod test {
     #[test]
     fn one_var_no_solution() {
         // Solve for X == 1 and X == 2 simultaneously
-        let constraints = vec![Tree::x() - 1.0, Tree::x() - 2.0];
-
-        let mut ctx = Context::new();
+        let constraints = [Tree::x() - 1.0, Tree::x() - 2.0];
         let eqns = constraints
-            .into_iter()
-            .map(|c| {
-                let root = ctx.import(&c);
-                VmFunction::new(&ctx, &[root]).unwrap()
-            })
+            .iter()
+            .map(VmFunction::from_tree)
             .collect::<Vec<_>>();
 
         let mut values = HashMap::new();
@@ -417,13 +396,9 @@ mod test {
         let b = 100f32;
         let constraints = [a - Tree::x(), b * (Tree::y() - Tree::x().square())];
 
-        let mut ctx = Context::new();
         let eqns = constraints
-            .into_iter()
-            .map(|c| {
-                let root = ctx.import(&c);
-                VmFunction::new(&ctx, &[root]).unwrap()
-            })
+            .iter()
+            .map(VmFunction::from_tree)
             .collect::<Vec<_>>();
 
         let mut values = HashMap::new();
@@ -444,9 +419,7 @@ mod test {
     #[test]
     fn solve_circle() {
         let t = (Tree::x().square() + Tree::y().square()).sqrt();
-        let mut ctx = Context::new();
-        let root = ctx.import(&t);
-        let eqn = VmFunction::new(&ctx, &[root]).unwrap();
+        let eqn = VmFunction::from_tree(&t);
         let eqns = [eqn];
 
         let mut values = HashMap::new();
@@ -481,15 +454,13 @@ mod test {
 
         let sol = &mat * &values;
 
-        let mut ctx = Context::new();
         let mut eqns = vec![];
         for row in 0..n {
             let mut out = Tree::from(-sol[row]);
             for (col, t) in trees.iter().enumerate() {
                 out += *mat.get((row, col)).unwrap() * t.clone();
             }
-            let root = ctx.import(&out);
-            let f = VmFunction::new(&ctx, &[root]).unwrap();
+            let f = VmFunction::from_tree(&out);
             eqns.push(f);
         }
 
@@ -559,7 +530,6 @@ mod test {
 
         let sol = &mat * &col;
 
-        let mut ctx = Context::new();
         let mut eqns = vec![];
         for row in 0..n {
             let mut out = Tree::from(-sol[row]);
@@ -574,8 +544,7 @@ mod test {
                         * trees[j].clone();
                 }
             }
-            let root = ctx.import(&out);
-            let f = VmFunction::new(&ctx, &[root]).unwrap();
+            let f = VmFunction::from_tree(&out);
             eqns.push(f);
         }
 
