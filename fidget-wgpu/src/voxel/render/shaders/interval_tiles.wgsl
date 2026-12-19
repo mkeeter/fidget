@@ -12,18 +12,20 @@
 
 @group(3) @binding(0) var<storage, read_write> subtile_zhist: array<atomic<u32>>;
 
-/// Input tile size; one input tile maps to a 4x4x4 workgroup
-override TILE_SIZE: u32;
-
-/// Output tile size, must be TILE_SIZE / 4; one output tile maps to one thread
-override SUBTILE_SIZE: u32;
-
 @compute @workgroup_size(4, 4, 4)
 fn interval_tile_main(
     @builtin(workgroup_id) workgroup_id: vec3u,
     @builtin(num_workgroups) num_workgroups: vec3u,
     @builtin(local_invocation_id) local_id: vec3u
 ) {
+    // Set the output tile size
+    if workgroup_id.x == 0 &&
+       local_id.x == 0 &&
+       local_id.y == 0 &&
+       local_id.z == 0
+    {
+        subtiles_out.tile_size = tiles_in.tile_size / 4;
+    }
     // We dispatch with workgroups only on the X axis
     for (var i=workgroup_id.x; i < tiles_in.count; i += num_workgroups.x) {
         interval_tile_worker(i, local_id);
@@ -34,9 +36,12 @@ fn interval_tile_worker(
     active_tile_index: u32,
     local_id: vec3u
 ) {
+    let tile_size = tiles_in.tile_size;
+    let subtile_size = tile_size / 4;
+
     // Convert to a size in tile units
     let size64 = config.render_size / 64;
-    let size_tiles = size64 * (64 / TILE_SIZE);
+    let size_tiles = size64 * (64 / tile_size);
     let size_subtiles = size_tiles * 4u;
 
     // Get global tile position, in tile coordinates.  The top bit indicates
@@ -54,34 +59,34 @@ fn interval_tile_worker(
     let subtile_index_xy = subtile_corner.x + subtile_corner.y * size_subtiles.x;
 
     // Subtile corner position, in voxels
-    let corner_pos = subtile_corner * SUBTILE_SIZE;
+    let corner_pos = subtile_corner * subtile_size;
 
     // Special handling for uniformly filled tiles
     if t_filled {
         // Snap down to the larger tile size
-        let z = (corner_pos.z / TILE_SIZE) * TILE_SIZE;
-        atomicMax(&subtile_zmin[subtile_index_xy], z + TILE_SIZE - 1);
+        let z = (corner_pos.z / tile_size) * tile_size;
+        atomicMax(&subtile_zmin[subtile_index_xy], z + tile_size - 1);
         return;
     }
 
     // Check for Z masking from tile
     let tile_index_xy = tile_corner.x + tile_corner.y * size_tiles.x;
-    if tile_zmin[tile_index_xy] >= corner_pos.z + SUBTILE_SIZE {
+    if tile_zmin[tile_index_xy] >= corner_pos.z + subtile_size {
         atomicMax(&subtile_zmin[subtile_index_xy], tile_zmin[tile_index_xy]);
         return;
     }
 
     // Last-minute check to see if anyone filled out this tile
-    if atomicLoad(&subtile_zmin[subtile_index_xy]) >= corner_pos.z + SUBTILE_SIZE {
+    if atomicLoad(&subtile_zmin[subtile_index_xy]) >= corner_pos.z + subtile_size {
         return;
     }
 
     // Compute transformed interval regions
-    let m = interval_inputs(subtile_corner, SUBTILE_SIZE);
+    let m = interval_inputs(subtile_corner, subtile_size);
 
     // Do the actual interpreter work
     var stack = Stack();
-    let tape_offset = get_tape_offset_for_level(corner_pos, TILE_SIZE);
+    let tape_offset = get_tape_offset_for_level(corner_pos, tile_size);
     var tape_start = tile_tape[tape_offset];
     let out = run_tape(tape_start, m, &stack);
 
@@ -89,7 +94,7 @@ fn interval_tile_worker(
     if v[1] < 0.0 {
         // Full, write to subtile_zmin but don't return yet (because we want to
         // store a simplified tape for normal evaluation)
-        atomicMax(&subtile_zmin[subtile_index_xy], corner_pos.z + SUBTILE_SIZE - 1);
+        atomicMax(&subtile_zmin[subtile_index_xy], corner_pos.z + subtile_size - 1);
     } else if v[0] > 0.0 {
         return;
         // Empty, nothing to do here
@@ -115,7 +120,7 @@ fn interval_tile_worker(
         // we're building the cumsum by iterating over the prefix (instead of
         // doing a proper prefix sum), but the worst-case is iterating over 16
         // values.
-        let stz = (corner_pos.z % 64u) / SUBTILE_SIZE;
+        let stz = (corner_pos.z % 64u) / subtile_size;
         for (var i=0u; i <= stz; i += 1u) {
             atomicAdd(&subtile_zhist[i], 1u);
         }
@@ -125,7 +130,7 @@ fn interval_tile_worker(
     if next != 0 {
         tape_start = next;
     }
-    let next_tape_offset = get_tape_offset_for_level(corner_pos, SUBTILE_SIZE);
+    let next_tape_offset = get_tape_offset_for_level(corner_pos, subtile_size);
     tile_tape[next_tape_offset] = tape_start;
 }
 

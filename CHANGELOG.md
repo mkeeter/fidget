@@ -1,3 +1,8 @@
+# 0.6.1 (unreleased)
+- Consolidate interval tile shaders in `fidget-wgpu`, so that we don't compile
+  separate pipelines for  64³ → 16³ and 16³ → 4³ stages.  This changes internal
+  data layouts (adding a `tile_sizes` member to the tile queue).
+
 # 0.6.0
 In this release, there are two big changes:
 

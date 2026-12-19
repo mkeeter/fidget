@@ -822,7 +822,8 @@ impl<const N: usize> TileBuffers<N> {
         let ny = usize::try_from(render_size.ny()).unwrap();
         // wg_dispatch: [u32; 3] (unused)
         // count: u32,
-        4 + nx
+        // tile_size: u32,
+        5 + nx
             .checked_mul(ny)
             .unwrap()
             .checked_mul((64 / N) * (64 / N))
