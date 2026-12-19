@@ -422,18 +422,9 @@ mod test {
 
     #[test]
     fn simplify_reg_count_change() {
-        // TODO use trees instead?
-        let (data3, data2) = Context::with_ctx(|mut ctx| {
-            let x = ctx.x();
-            let y = ctx.y();
-            let z = ctx.z();
-            let xy = ctx.add(x, y);
-            let xyz = ctx.add(xy, z);
-
-            let data3 = VmData::<3>::from_context(&ctx, &[xyz]);
-            let data2 = VmData::<2>::from_context(&ctx, &[xyz]);
-            (data3, data2)
-        });
+        let xyz = Tree::x() + Tree::y() + Tree::z();
+        let data3 = VmData::<3>::from_tree(&xyz);
+        let data2 = VmData::<2>::from_tree(&xyz);
 
         assert_eq!(data3.len(), 6); // 3x input, 2x add, 1x output
         let next = data3
