@@ -20,6 +20,7 @@ struct TapeWord {
 struct TileListOutput {
     wg_size: array<atomic<u32>, 3>,
     count: atomic<u32>,
+    tile_size: u32,
 
     /// Flexible array member
     active_tiles: array<u32>,
@@ -29,6 +30,7 @@ struct TileListOutput {
 struct TileListInput {
     wg_size: array<u32, 3>,
     count: u32,
+    tile_size: u32,
     active_tiles: array<u32>,
 }
 

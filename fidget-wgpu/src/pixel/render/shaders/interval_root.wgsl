@@ -13,7 +13,12 @@ fn interval_root_main(
     let tile_corner = tile_corner_.xy;
 
     // Calculate render size in tile units
-    let size64 = config.render_size / 64;
+    let size64 = config.render_size / TILE_SIZE;
+
+    // Write our tile size to the output list
+    if tile_corner.x == 0 && tile_corner.y == 0 {
+        tiles_out.tile_size = TILE_SIZE;
+    }
 
     if (tile_corner.x >= size64.x ||
         tile_corner.y >= size64.y)
@@ -55,7 +60,7 @@ fn interval_root_main(
     let next = simplify_tape(out.pos, out.count, &stack);
     if next != 0 {
         // Update this tile's position in the tape index map
-        let tape_index = get_tape_offset_for_level(corner_pos, 64u);
+        let tape_index = get_tape_offset_for_level(corner_pos, TILE_SIZE);
         tile_tape[tape_index] = next;
     }
 

@@ -5,16 +5,20 @@
 @group(2) @binding(2) var<storage, read_write> subtiles_out: TileListOutput;
 @group(2) @binding(3) var<storage, read_write> subtile_values: array<RawDistancePixel>;
 
-/// Input tile size; one input tile maps to a 8x8 workgroup
-const TILE_SIZE: u32 = 64;
-const SUBTILE_SIZE: u32 = 8;
-
 @compute @workgroup_size(8, 8)
 fn interval_tiles_main(
     @builtin(workgroup_id) workgroup_id: vec3u,
     @builtin(num_workgroups) num_workgroups: vec3u,
     @builtin(local_invocation_id) local_id: vec3u
 ) {
+    // Set the output tile size
+    if workgroup_id.x == 0 &&
+       local_id.x == 0 &&
+       local_id.y == 0 &&
+       local_id.z == 0
+    {
+        subtiles_out.tile_size = tiles_in.tile_size / 8;
+    }
     // We dispatch with workgroups only on the X axis
     for (var i=workgroup_id.x; i < tiles_in.count; i += num_workgroups.x) {
         interval_tile_worker(i, local_id.xy);
@@ -25,8 +29,11 @@ fn interval_tile_worker(
     active_tile_index: u32,
     local_id: vec2u
 ) {
+    let tile_size = tiles_in.tile_size;
+    let subtile_size = tile_size / 8;
+
     // Convert to a size in tile units
-    let size_tiles = config.render_size / TILE_SIZE;
+    let size_tiles = config.render_size / tile_size;
     let size_subtiles = size_tiles * 8u;
 
     // Get global tile position, in tile coordinates.  The top bit indicates
@@ -41,17 +48,17 @@ fn interval_tile_worker(
     let subtile_index_xy = subtile_corner.x + subtile_corner.y * size_subtiles.x;
 
     // Subtile corner position, in voxels
-    let corner_pos = subtile_corner * SUBTILE_SIZE;
+    let corner_pos = subtile_corner * subtile_size;
 
     // Compute transformed interval regions (XY only)
-    let m_xy = interval_inputs(subtile_corner, SUBTILE_SIZE);
+    let m_xy = interval_inputs(subtile_corner, subtile_size);
 
     // Patch in the Z value from the render config
     let m = array(m_xy[0], m_xy[1], build_imm(config.z));
 
     // Do the actual interpreter work
     var stack = Stack();
-    let tape_offset = get_tape_offset_for_level(corner_pos, TILE_SIZE);
+    let tape_offset = get_tape_offset_for_level(corner_pos, tile_size);
     var tape_start = tile_tape[tape_offset];
     let out = run_tape(tape_start, m, &stack);
 
@@ -77,7 +84,7 @@ fn interval_tile_worker(
     if next != 0 {
         tape_start = next;
     }
-    let next_tape_offset = get_tape_offset_for_level(corner_pos, SUBTILE_SIZE);
+    let next_tape_offset = get_tape_offset_for_level(corner_pos, subtile_size);
     tile_tape[next_tape_offset] = tape_start;
 
     // We dispatch a maximum of [32768, 1, 1] and iterate in the shader
