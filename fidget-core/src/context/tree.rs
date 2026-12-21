@@ -916,17 +916,16 @@ mod test {
         let mut tx_total = 0;
         let mut ty_total = 0;
 
-        // CI is less predictable, so average over a larger count
-        let n = if std::env::var("CI").is_ok() { 20 } else { 5 };
-        for _ in 0..n {
+        const N: u128 = 20;
+        for _ in 0..N {
             let tx = Context::with_ctx(|mut ctx| {
                 let t = std::time::Instant::now();
                 ctx.import(&x); // we should not panic here!
                 t.elapsed()
             });
 
-            // `y` should be deduplicated while importing, and therefore should take
-            // about the same time as importing `x`.
+            // `y` should be deduplicated while importing, and therefore should
+            // take about the same time as importing `x`.
             let y = x.clone() + x.clone();
             let ty = Context::with_ctx(|mut ctx| {
                 let t = std::time::Instant::now();
@@ -944,8 +943,8 @@ mod test {
         assert!(
             err_frac < 0.1,
             "too much time difference between {:?} ms and {:?} ms",
-            tx_total / n,
-            ty_total / n,
+            tx_total / N,
+            ty_total / N,
         );
     }
 
