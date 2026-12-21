@@ -649,7 +649,7 @@ where
         //  $3 = INPUT[1] (y)
         //  $2 = INPUT[0] (x)
         //  $1 = MAX $3 $2 max(y, x)
-        //  $0 = MAX $4 $1 max(z, (max(y, x))
+        //  $0 = MAX $1 $4 max(max(y, x), z)
         //  OUTPUT[0] = $0
         let max_xy_z = Tree::z().max(max_xy);
         let shape = F::from_tree(&max_xy_z);
@@ -661,7 +661,7 @@ where
             .unwrap();
         assert_eq!(r[0], [4.0, 5.0].into());
         // y < x, max(x, y) < z
-        assert_eq!(data.unwrap().as_ref(), &[Choice::Left, Choice::Left]);
+        assert_eq!(data.unwrap().as_ref(), &[Choice::Left, Choice::Right]);
 
         let (r, data) = eval
             .eval(&tape, &vs([2.0, 3.0], [0.0, 1.0], [1.0, 4.0]))
@@ -675,7 +675,7 @@ where
             .unwrap();
         assert_eq!(r[0], [2.0, 3.0].into());
         // y < x, max(x, y) > z
-        assert_eq!(data.unwrap().as_ref(), &[Choice::Left, Choice::Right]);
+        assert_eq!(data.unwrap().as_ref(), &[Choice::Left, Choice::Left]);
     }
 
     pub fn test_i_and() {

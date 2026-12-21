@@ -687,7 +687,7 @@ where
         let trace = trace.expect("should have a trace").as_ref();
         assert_eq!(trace.len(), 2);
         assert_eq!(trace[0], Choice::Left); // pick x in min(x, y)
-        assert_eq!(trace[1], Choice::Right); // pick a in min(z, a)
+        assert_eq!(trace[1], Choice::Left); // pick a in min(a, z)
 
         let (out, trace) =
             eval.eval(&tape, &vs(2.0f32, 1.0f32, 3.0f32)).unwrap();
@@ -695,7 +695,7 @@ where
         let trace = trace.expect("should have a trace").as_ref();
         assert_eq!(trace.len(), 2);
         assert_eq!(trace[0], Choice::Right); // pick y in min(x, y)
-        assert_eq!(trace[1], Choice::Right); // pick a in min(z, a)
+        assert_eq!(trace[1], Choice::Left); // pick a in min(a, z)
 
         let (out, trace) =
             eval.eval(&tape, &vs(2.0f32, 3.0f32, 1.0f32)).unwrap();
@@ -703,7 +703,7 @@ where
         let trace = trace.expect("should have a trace").as_ref();
         assert_eq!(trace.len(), 2);
         assert_eq!(trace[0], Choice::Left); // pick x in min(x, y)
-        assert_eq!(trace[1], Choice::Left); // pick z in min(z, a)
+        assert_eq!(trace[1], Choice::Right); // pick z in min(a, z)
 
         let (out, trace) =
             eval.eval(&tape, &vs(3.0f32, 2.0f32, 1.0f32)).unwrap();
@@ -711,7 +711,7 @@ where
         let trace = trace.expect("should have a trace").as_ref();
         assert_eq!(trace.len(), 2);
         assert_eq!(trace[0], Choice::Right); // pick y in min(x, y)
-        assert_eq!(trace[1], Choice::Left); // pick z in min(z, a)
+        assert_eq!(trace[1], Choice::Right); // pick z in min(a, z)
     }
 }
 
