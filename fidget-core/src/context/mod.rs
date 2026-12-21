@@ -92,8 +92,19 @@ impl<'id> Node<'id> {
 /// ```
 #[derive(Debug)]
 pub struct Context<'id> {
+    /// Packed list of operations (append-only)
     ops: Vec<Op<'id>>,
+
+    /// Stores the rank of a given operation
+    ///
+    /// Anything with zero arguments is rank-0; everything else is
+    /// `max(child rank) + 1`.
+    rank: Vec<usize>,
+
+    /// Map from operation back to index in `ops`
     index: HashMap<Op<'id>, usize>,
+
+    /// Lifetime brand
     _brand: Brand<'id>,
 }
 
@@ -117,6 +128,7 @@ impl<'id> Context<'id> {
     pub fn with_ctx<R>(f: impl for<'a> FnOnce(Context<'a>) -> R) -> R {
         f(Self {
             ops: vec![],
+            rank: vec![],
             index: HashMap::new(),
             _brand: std::marker::PhantomData,
         })
@@ -145,7 +157,14 @@ impl<'id> Context<'id> {
     fn insert_op(&mut self, op: Op<'id>) -> Node<'id> {
         let id = *self.index.entry(op).or_insert_with(|| {
             let out = self.ops.len();
+            let rank = op
+                .iter_children()
+                .map(|c| self.rank[c.id])
+                .max()
+                .map(|v| v + 1)
+                .unwrap_or(0);
             self.ops.push(op);
+            self.rank.push(rank);
             out
         });
         Node {
@@ -280,6 +299,44 @@ impl<'id> Context<'id> {
         self.op_binary(a.min(b), a.max(b), op)
     }
 
+    /// Find or create a [Node] for the given commutative operation, with
+    /// constant folding and left-biased trees.  "Left-biased trees" means that
+    /// the `lhs` of the operation will be the tree with greater rank.
+    ///
+    /// Why do we care about tree bias?  When simplifying an instruction tape,
+    /// if a `min/max` node unambiguously chooses the LHS/RHS branch which
+    /// shares a register with the output, we can remove the node entirely
+    /// (instead of needing to inject a "copy register" operation).  This
+    /// doesn't matter for our CPU evaluators, which always redo register
+    /// allocation, but _does_ matter for bytecode evaluators (right now, only
+    /// the GPU evaluator).
+    ///
+    /// To take advantage of this simplification, we want to increase the odds
+    /// that the chosen branch shares a register with the output.  A branch with
+    /// higher rank is more likely to be chosen, because it's probably
+    /// accumulating more operations.  Finally, our register allocator prefers
+    /// to reuse the output register as the `lhs` argument, i.e. operations of
+    /// the form `$1 = min($1, $2)`.
+    ///
+    /// Putting it all together:
+    /// - We want the output to share a register with the most-likely input
+    /// - The most-likely input is probably the one with highest rank
+    /// - The output is probably going to share a register with the `lhs`
+    /// - Therefore, we should make sure that the `lhs` has highest rank
+    fn op_binary_commutative_biased(
+        &mut self,
+        a: Node<'id>,
+        b: Node<'id>,
+        op: BinaryOpcode,
+    ) -> Node<'id> {
+        // If ranks are the same, we fall back to sorting by node id
+        let ra = (std::cmp::Reverse(self.rank[a.id]), a);
+        let rb = (std::cmp::Reverse(self.rank[b.id]), b);
+        let lhs = ra.min(rb);
+        let rhs = ra.max(rb);
+        self.op_binary(lhs.1, rhs.1, op)
+    }
+
     /// Builds an addition node
     /// ```
     /// # use fidget_core::context::Context;
@@ -359,7 +416,7 @@ impl<'id> Context<'id> {
         if a == b {
             a
         } else {
-            self.op_binary_commutative(a, b, BinaryOpcode::Min)
+            self.op_binary_commutative_biased(a, b, BinaryOpcode::Min)
         }
     }
     /// Builds an `max` node
@@ -382,7 +439,7 @@ impl<'id> Context<'id> {
         if a == b {
             a
         } else {
-            self.op_binary_commutative(a, b, BinaryOpcode::Max)
+            self.op_binary_commutative_biased(a, b, BinaryOpcode::Max)
         }
     }
 
@@ -1132,6 +1189,27 @@ impl<'id> Context<'id> {
             .expect("node is invalid for this context")
     }
 
+    /// Looks up the rank of a node
+    ///
+    /// Any node with no children has rank 0; other nodes have a rank of
+    /// `max(child rank) + 1`
+    ///
+    /// ```
+    /// # use fidget_core::context::Context;
+    /// Context::with_ctx(|mut ctx| {
+    ///     let x = ctx.x();
+    ///     assert_eq!(ctx.get_rank(x), 0);
+    ///     let a = ctx.add(x, 1.0);
+    ///     assert_eq!(ctx.get_rank(a), 1);
+    /// });
+    /// ```
+    pub fn get_rank(&self, node: Node<'id>) -> usize {
+        self.rank
+            .get(node.id)
+            .cloned()
+            .expect("node is invalid for this context")
+    }
+
     /// Imports the given tree, deduplicating and returning the root
     pub fn import(&mut self, tree: &Tree) -> Node<'id> {
         // A naive remapping implementation would use recursion.  A naive
@@ -1635,6 +1713,7 @@ impl<'id> Context<'id> {
     pub fn new_without_node_safety() -> Self {
         Self {
             ops: vec![],
+            rank: vec![],
             index: HashMap::new(),
             _brand: std::marker::PhantomData,
         }
@@ -1740,6 +1819,48 @@ mod test {
         });
         assert_eq!(tape.len(), 9);
         assert_eq!(tape.vars.len(), 2);
+    }
+
+    #[test]
+    fn node_rank() {
+        Context::with_ctx(|mut ctx| {
+            let c0 = ctx.constant(0.5);
+            let x = ctx.x();
+            let y = ctx.y();
+            let x2 = ctx.square(x);
+            let y2 = ctx.square(y);
+            let r = ctx.add(x2, y2);
+            let c6 = ctx.sub(r, c0);
+            let c7 = ctx.constant(0.25);
+            let c8 = ctx.sub(c7, r);
+            let c9 = ctx.max(c8, c6);
+            assert_eq!(ctx.get_rank(c0), 0);
+            assert_eq!(ctx.get_rank(x), 0);
+            assert_eq!(ctx.get_rank(y), 0);
+            assert_eq!(ctx.get_rank(x2), 1);
+            assert_eq!(ctx.get_rank(y2), 1);
+            assert_eq!(ctx.get_rank(r), 2);
+            assert_eq!(ctx.get_rank(c6), 3);
+            assert_eq!(ctx.get_rank(c7), 0);
+            assert_eq!(ctx.get_rank(c8), 3);
+            assert_eq!(ctx.get_rank(c9), 4);
+        });
+    }
+
+    #[test]
+    fn tree_bias() {
+        Context::with_ctx(|mut ctx| {
+            let x = ctx.x();
+            let y = ctx.y();
+            let a = ctx.add(y, 1.0);
+            let max = ctx.max(x, a);
+            let op = ctx.get_op(max);
+            let Op::Binary(BinaryOpcode::Max, lhs, rhs) = op else {
+                panic!("expected max, got {op:?}");
+            };
+            assert_eq!(*lhs, a); // a has rank 1
+            assert_eq!(*rhs, x); // x has rank 0
+        });
     }
 
     #[test]

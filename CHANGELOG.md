@@ -2,6 +2,13 @@
 - Consolidate interval tile shaders in `fidget-wgpu`, so that we don't compile
   separate pipelines for  64³ → 16³ and 16³ → 4³ stages.  This changes internal
   data layouts (adding a `tile_sizes` member to the tile queue).
+- Explicitly left-bias `min` and `max` operations in the `Context`, so that the
+  deeper branch is on the left-hand side.  When running in an interpreter that
+  does not reallocate registers, this improves the chances of being able to
+  fully elide a `min` / `max` operation during simplification, versus needing to
+  insert a "copy" instruction.  This fixes a minor performance regression in the
+  `fidget-cli` implementation of GPU rendering: going from script to tree to
+  `Context::import` previously led to right-biased graphs.
 
 # 0.6.0
 In this release, there are two big changes:

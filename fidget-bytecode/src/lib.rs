@@ -414,7 +414,7 @@ mod test {
     #[test]
     fn load_store() {
         // Build a bytecode tape with only 2 registers to test load and store
-        let out = Tree::x().max(Tree::y()).max(Tree::z());
+        let out = Tree::x().max(Tree::y()).max(Tree::z().max(1.0));
         let data = VmData::<2>::from_tree(&out);
         let bc = Bytecode::new(&data).unwrap();
         assert_eq!(bc.reg_count(), 2);
@@ -424,53 +424,57 @@ mod test {
         assert_eq!(next(), 0xFFFFFFFF); // start marker
         assert_eq!(next(), 0);
 
-        // Input(1, Z)
-        assert_eq!(
-            next().to_le_bytes(),
-            [BytecodeOp::Input as u8, 1, 0xFF, 0xFF]
-        );
-        assert_eq!(next(), 2); // Z
-
-        // Copy from reg[1] -> mem[0]
-        assert_eq!(
-            next().to_le_bytes(),
-            [BytecodeOp::Mem as u8, 0xFF, 1, 0xFF]
-        );
-        assert_eq!(next(), 0);
-
-        // Input(1, Y)
-        assert_eq!(
-            next().to_le_bytes(),
-            [BytecodeOp::Input as u8, 1, 0xFF, 0xFF]
-        );
-        assert_eq!(next(), 1); // Y
-
-        // Input(0, X)
+        // $0 = Input(0)
         assert_eq!(
             next().to_le_bytes(),
             [BytecodeOp::Input as u8, 0, 0xFF, 0xFF]
         );
-        assert_eq!(next(), 0); // X
+        assert_eq!(next(), 2); // Z
 
-        // r1 = max(1, 0)
-        assert_eq!(next().to_le_bytes(), [BytecodeOp::Max as u8, 1, 1, 0]);
-        assert_eq!(next(), 0xFF000000);
+        // $0 = max(Z, 1.0)
+        assert_eq!(next().to_le_bytes(), [BytecodeOp::Max as u8, 0, 0, 0xff]);
+        assert_eq!(next(), 1.0f32.to_bits());
 
-        // Copy from mem[0] -> reg[0]
+        // Copy from $0 -> mem[0]
         assert_eq!(
             next().to_le_bytes(),
-            [BytecodeOp::Mem as u8, 0, 0xFF, 0xFF]
+            [BytecodeOp::Mem as u8, 0xFF, 0, 0xFF]
         );
         assert_eq!(next(), 0);
 
-        // r0 = max(0, 1)
+        // $0 = Input(Y)
+        assert_eq!(
+            next().to_le_bytes(),
+            [BytecodeOp::Input as u8, 0, 0xFF, 0xFF]
+        );
+        assert_eq!(next(), 1); // Y
+
+        // $1 = Input(X)
+        assert_eq!(
+            next().to_le_bytes(),
+            [BytecodeOp::Input as u8, 1, 0xFF, 0xFF]
+        );
+        assert_eq!(next(), 0); // X
+
+        // $0 = max($0, $1)
         assert_eq!(next().to_le_bytes(), [BytecodeOp::Max as u8, 0, 0, 1]);
         assert_eq!(next(), 0xFF000000);
 
-        // output(0) = r0
+        // Copy from mem[0] -> $1
         assert_eq!(
             next().to_le_bytes(),
-            [BytecodeOp::Output as u8, 0, 0xFF, 0xFF]
+            [BytecodeOp::Mem as u8, 1, 0xFF, 0xFF]
+        );
+        assert_eq!(next(), 0);
+
+        // $1 = max($1, $0)
+        assert_eq!(next().to_le_bytes(), [BytecodeOp::Max as u8, 1, 1, 0]);
+        assert_eq!(next(), 0xFF000000);
+
+        // output[0] = $1
+        assert_eq!(
+            next().to_le_bytes(),
+            [BytecodeOp::Output as u8, 1, 0xFF, 0xFF]
         );
         assert_eq!(next(), 0);
 
