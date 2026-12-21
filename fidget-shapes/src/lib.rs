@@ -545,8 +545,8 @@ impl From<RevolveY> for Tree {
             offset: -offset,
         });
         let (x, y, z) = Tree::axes();
-        let r = (x.square() + y.square()).sqrt();
-        let shape = shape.remap_xyz(r, y, z);
+        let r = (x.square() + z.square()).sqrt();
+        let shape = shape.remap_xyz(r, y, Tree::constant(0.0));
         Move { shape, offset }.into()
     }
 }
