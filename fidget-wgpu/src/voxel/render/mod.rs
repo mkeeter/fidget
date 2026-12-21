@@ -451,7 +451,7 @@ fn strata_size_bytes(render_size: TileRenderSize) -> usize {
     let nx = usize::try_from(render_size.nx()).unwrap();
     let ny = usize::try_from(render_size.ny()).unwrap();
     // Snap to `min_storage_buffer_offset_alignment`
-    ((nx * ny + 4) * std::mem::size_of::<u32>()).next_multiple_of(256)
+    ((nx * ny + 5) * std::mem::size_of::<u32>()).next_multiple_of(256)
 }
 
 impl RootContext {
@@ -606,17 +606,11 @@ impl RepackContext {
 ////////////////////////////////////////////////////////////////////////////////
 
 struct IntervalContext {
-    /// Pipeline for 64³ -> 16³ tile evaluation
-    interval64_pipeline: RegPipeline,
+    /// Pipeline for 64³ → 16³ and 16³ → 4³ tile evaluation
+    interval_tiles_pipeline: RegPipeline,
 
-    /// Pipeline to sort 16³ tiles
-    sort16_pipeline: wgpu::ComputePipeline,
-
-    /// Pipeline for 16³ -> 4³ tile evaluation
-    interval16_pipeline: RegPipeline,
-
-    /// Pipeline to sort 4³ tiles
-    sort4_pipeline: wgpu::ComputePipeline,
+    /// Pipeline to sort 16³ and 4³ tiles
+    sort_pipeline: wgpu::ComputePipeline,
 
     /// Bind group layout for interval pipelines
     interval_bind_group_layout: wgpu::BindGroupLayout,
@@ -657,7 +651,7 @@ impl IntervalContext {
         let device_ = gpu.device.clone();
         let max_shared_bytes = gpu.max_shared_register_bytes();
         let interval_pipeline_layout_ = interval_pipeline_layout.clone();
-        let interval64_pipeline =
+        let interval_tiles_pipeline =
             RegPipeline::build(Box::new(move |reg_count| {
                 let shader_code =
                     interval_tiles_shader(reg_count, max_shared_bytes);
@@ -681,51 +675,7 @@ impl IntervalContext {
                         layout: Some(&interval_pipeline_layout_),
                         module: &shader_module,
                         entry_point: Some("interval_tile_main"),
-                        compilation_options: wgpu::PipelineCompilationOptions {
-                            constants: &[
-                                ("TILE_SIZE", 64.0),
-                                ("SUBTILE_SIZE", 16.0),
-                            ],
-                            ..Default::default()
-                        },
-                        cache: None,
-                    },
-                )
-            }));
-
-        let device_ = gpu.device.clone();
-        let max_shared_bytes = gpu.max_shared_register_bytes();
-        let interval16_pipeline =
-            RegPipeline::build(Box::new(move |reg_count| {
-                let shader_code =
-                    interval_tiles_shader(reg_count, max_shared_bytes);
-                // SAFETY: the shader is carefully written
-                let shader_module = unsafe {
-                    device_.create_shader_module_trusted(
-                        wgpu::ShaderModuleDescriptor {
-                            label: Some(&format!(
-                                "interval16 tiles shader ({reg_count})"
-                            )),
-                            source: wgpu::ShaderSource::Wgsl(
-                                shader_code.into(),
-                            ),
-                        },
-                        wgpu::ShaderRuntimeChecks::unchecked(),
-                    )
-                };
-                device_.create_compute_pipeline(
-                    &wgpu::ComputePipelineDescriptor {
-                        label: Some(&format!("interval16 ({reg_count})")),
-                        layout: Some(&interval_pipeline_layout),
-                        module: &shader_module,
-                        entry_point: Some("interval_tile_main"),
-                        compilation_options: wgpu::PipelineCompilationOptions {
-                            constants: &[
-                                ("TILE_SIZE", 16.0),
-                                ("SUBTILE_SIZE", 4.0),
-                            ],
-                            ..Default::default()
-                        },
+                        compilation_options: Default::default(),
                         cache: None,
                     },
                 )
@@ -765,29 +715,13 @@ impl IntervalContext {
                 wgpu::ShaderRuntimeChecks::unchecked(),
             )
         };
-        let sort16_pipeline = gpu.device.create_compute_pipeline(
+        let sort_pipeline = gpu.device.create_compute_pipeline(
             &wgpu::ComputePipelineDescriptor {
                 label: Some("sort16"),
                 layout: Some(&sort_pipeline_layout),
                 module: &shader_module,
                 entry_point: Some("sort_main"),
-                compilation_options: wgpu::PipelineCompilationOptions {
-                    constants: &[("SUBTILE_SIZE", 16.0)],
-                    ..Default::default()
-                },
-                cache: None,
-            },
-        );
-        let sort4_pipeline = gpu.device.create_compute_pipeline(
-            &wgpu::ComputePipelineDescriptor {
-                label: Some("sort4"),
-                layout: Some(&sort_pipeline_layout),
-                module: &shader_module,
-                entry_point: Some("sort_main"),
-                compilation_options: wgpu::PipelineCompilationOptions {
-                    constants: &[("SUBTILE_SIZE", 4.0)],
-                    ..Default::default()
-                },
+                compilation_options: Default::default(),
                 cache: None,
             },
         );
@@ -795,10 +729,8 @@ impl IntervalContext {
         Self {
             interval_bind_group_layout,
             sort_bind_group_layout,
-            interval64_pipeline,
-            sort16_pipeline,
-            interval16_pipeline,
-            sort4_pipeline,
+            interval_tiles_pipeline,
+            sort_pipeline,
         }
     }
 
@@ -813,7 +745,7 @@ impl IntervalContext {
         // Note: bind groups 0 and 1 are already set at this point!
         let strata_bytes = u64::try_from(buffers.strata_size_bytes()).unwrap();
         let offset_bytes = strata * strata_bytes;
-        compute_pass.set_pipeline(self.interval64_pipeline.get(reg_count));
+        compute_pass.set_pipeline(self.interval_tiles_pipeline.get(reg_count));
         compute_pass.set_bind_group(
             2,
             &buffers.bind_groups.interval16,
@@ -825,19 +757,19 @@ impl IntervalContext {
             offset_bytes,
         );
 
-        compute_pass.set_pipeline(&self.sort16_pipeline);
+        compute_pass.set_pipeline(&self.sort_pipeline);
         compute_pass.set_bind_group(2, &buffers.bind_groups.sort16, &[]);
         compute_pass.set_bind_group(3, &workspace.sort16_bind_group, &[]);
         compute_pass
             .dispatch_workgroups_indirect(buffers.tile16.tiles.data(), 0);
 
-        compute_pass.set_pipeline(self.interval16_pipeline.get(reg_count));
+        compute_pass.set_pipeline(self.interval_tiles_pipeline.get(reg_count));
         compute_pass.set_bind_group(2, &buffers.bind_groups.interval4, &[0]);
         compute_pass.set_bind_group(3, &workspace.sort4_bind_group, &[]);
         compute_pass
             .dispatch_workgroups_indirect(buffers.tile16.sorted.data(), 0);
 
-        compute_pass.set_pipeline(&self.sort4_pipeline);
+        compute_pass.set_pipeline(&self.sort_pipeline);
         compute_pass.set_bind_group(2, &buffers.bind_groups.sort4, &[]);
         compute_pass.set_bind_group(3, &workspace.sort4_bind_group, &[]);
         compute_pass
@@ -1074,7 +1006,8 @@ impl<const N: u64> TileBuffers<N> {
         let nz = 64 / n;
         // wg_dispatch: [u32; 3]
         // count: u32,
-        4 + nx * ny * nz
+        // tile_size: u32
+        5 + nx * ny * nz
     }
 
     fn zmin_buf_size(render_size: TileRenderSize) -> ImageSize {
@@ -1160,7 +1093,8 @@ impl RootTileBuffers {
         let nz = usize::try_from(render_size.nz()).unwrap();
         // wg_dispatch: [u32; 3] (unused)
         // count: u32,
-        4 + nx * ny * nz
+        // tile_size: u32,
+        5 + nx * ny * nz
     }
 
     fn strata_buf_size(render_size: TileRenderSize) -> usize {

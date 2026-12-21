@@ -11,7 +11,7 @@
 //! use fidget_jit::JitShape;
 //!
 //! let tree = Tree::x() + Tree::y();
-//! let shape = JitShape::from(tree);
+//! let shape = JitShape::from_tree(&tree);
 //!
 //! // Generate machine code to execute the tape
 //! let tape = shape.ez_point_tape();
@@ -26,7 +26,7 @@
 use crate::mmap::{Mmap, MmapWriter};
 use fidget_core::{
     compiler::RegOp,
-    context::{BadNode, Context, Node},
+    context::{Context, Node},
     eval::{
         BulkEvalError, BulkEvaluator, BulkOutput, Function, MathFunction, Tape,
         TracingEvalError, TracingEvaluator,
@@ -916,16 +916,14 @@ impl JitFunction {
 ///
 /// Here's an example of using the low-level APIs:
 /// ```
-/// # use fidget_core::context::{Context, Tree};
+/// # use fidget_core::context::Tree;
 /// # use fidget_core::eval::{Function, TracingEvaluator, MathFunction};
 /// # use fidget_jit::{JitIntervalEval, JitTracingFn, JitFunction};
 /// # use fidget_core::types::Interval;
 /// let tree = (Tree::x().square() - 1.0).square() + 0.6 * Tree::x() + 2.0;
-/// let mut ctx = Context::new();
-/// let root = ctx.import(&tree);
 ///
 /// // Build the function (type-agnostic) and tape (type-specific)
-/// let func = JitFunction::new(&ctx, &[root]).unwrap();
+/// let func = JitFunction::from_tree(&tree);
 /// let i_tape = func.interval_tape(Default::default());
 ///
 /// // Build the evaluator (typically one per thread)
@@ -1024,8 +1022,8 @@ impl RenderHints for JitFunction {
 }
 
 impl MathFunction for JitFunction {
-    fn new(ctx: &Context, nodes: &[Node]) -> Result<Self, BadNode> {
-        GenericVmFunction::new(ctx, nodes).map(JitFunction)
+    fn from_context<'id>(ctx: &Context<'id>, nodes: &[Node<'id>]) -> Self {
+        JitFunction(GenericVmFunction::from_context(ctx, nodes))
     }
 }
 

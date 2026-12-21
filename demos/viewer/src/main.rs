@@ -120,7 +120,7 @@ where
                         .iter()
                         .map(|s| {
                             let tape =
-                                fidget::shape::Shape::<F>::from(s.tree.clone());
+                                fidget::shape::Shape::<F>::from_tree(&s.tree);
                             render_2d(
                                 *mode,
                                 canvas.view(),
@@ -145,7 +145,7 @@ where
                         .iter()
                         .map(|s| {
                             let tape =
-                                fidget::shape::Shape::<F>::from(s.tree.clone());
+                                fidget::shape::Shape::<F>::from_tree(&s.tree);
                             render_3d(canvas.view(), tape, voxel_size)
                         })
                         .collect();

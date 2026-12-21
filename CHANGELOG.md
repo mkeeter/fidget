@@ -1,6 +1,73 @@
-# 0.5.2
-In this release, I rewrote the whole GPU API again!  Sorry!
+# 0.6.1 (unreleased)
+- Consolidate interval tile shaders in `fidget-wgpu`, so that we don't compile
+  separate pipelines for  64³ → 16³ and 16³ → 4³ stages.  This changes internal
+  data layouts (adding a `tile_sizes` member to the tile queue).
+- Explicitly left-bias `min` and `max` operations in the `Context`, so that the
+  deeper branch is on the left-hand side.  When running in an interpreter that
+  does not reallocate registers, this improves the chances of being able to
+  fully elide a `min` / `max` operation during simplification, versus needing to
+  insert a "copy" instruction.  This fixes a minor performance regression in the
+  `fidget-cli` implementation of GPU rendering: going from script to tree to
+  `Context::import` previously led to right-biased graphs.
 
+# 0.6.0
+In this release, there are two big changes:
+
+- Promoted `Tree`'s to the first-class entry point, demoted `Context`.  This
+  will probably break a bunch of stuff, but should be easy to fix (unless you
+  are using a single long-lived `Context`, in which case — email me!)
+- I rewrote the whole GPU API again!  Sorry!
+
+## Trees are the recommended entry point to the API
+For a long time, Fidget has had two kinds of ways to manipulation math
+expressions:
+
+- The `Context` type stores deduplicated, optimized expressions with `Node`
+  objects as handles.  A `Node` is a wrapper around a `usize` index.  This has
+  the downside that a `(Context, Node)` tuple may not be valid: the `Node` could
+  be from a different context!  The `BadNode` error variant existed to handle
+  these cases.
+- A `Tree` is a reference-counted directed acyclic graph of math operations.
+  Trees are always valid, because they carry with them all of their children.
+
+In this release, we eliminate `BadNode` errors by branding `Node` handles with a
+lifetime, which is strongly tied to their `Context` object.  The downside here
+is that `Context` objects can no longer have indefinite lifetimes; they must
+only exist within a particular scope.
+
+Here's what that looks like:
+
+```rust
+let out = Context::with_ctx(|mut ctx| { // scope to bound the context lifetime
+    let x = ctx.x();
+    let y = ctx.y();
+    let sum = ctx.add(x, y); // no possible BadNode errors here
+    // do something with sum, returning a value
+});
+```
+
+Types built from math graphs (e.g. functions and shapes) now consistently have
+`from_context` and `from_tree` functions, versus the previous inconsistent mix
+of `new` and `impl From`.  I expect the vast majority of library users to use
+`from_tree` everywhere and not need direct access to the `Context` type, but it
+remains public Just In Case.
+
+As a very not-recommended backdoor, `Context::new_without_node_safety` will
+build a context object without a lifetime brand.  This `Context` can be used
+anywhere, and will panic (or return an invalid node) if the caller mixes nodes.
+
+To emphasize this change, we no longer re-export `fidget::context::Context` as
+`fidget::Context`.  It's still available under the longer path.
+
+## `fidget-wgpu` changes
+The overarching theme here is a single `trait Context` (no relation to the
+`fidget::Context`), which is used for all of the different rendering passes
+(evaluation, shading, etc).  This trait splits up size-independent configuration
+buffers (`Workspace`) with size-dependent image buffers (`Buffers`) and allows
+them to be constructed separately.  As always, see the docstrings for more
+details.
+
+## Other miscellaneous changes
 - Makes `fidget::wgpu::buf::FlexBuffer::new` and `grow_to_fit` public
 - Fix a bug in `fidget_jit` on AArch64 where `w28` was corrupted in JIT
   functions which use over 4096 bytes of stack.
@@ -26,13 +93,21 @@ In this release, I rewrote the whole GPU API again!  Sorry!
   interval arithmetic or tape evaluation.
 - Add `len(Tree)` function to `fidget-rhai` bindings, to get (deduplicated) tree
   size for debugging.
-
-## `fidget-wgpu` changes
-The overarching theme here is a single `trait Context`, which is used for all of
-the different rendering passes (evaluation, shading, etc).  This trait splits up
-size-independent configuration buffers (`Workspace`) with size-dependent image
-buffers (`Buffers`) and allows them to be constructed separately.  As always,
-see the docstrings for more details.
+- Fix a significant bug in how simplification traces are populated in the x86
+  JIT (only the first item was being changed); thanks to @fpfcmsr for the fix!
+- Add `ShapeColor::map` to map a function across all three channels
+- Rewrote evaluator tests to use `Tree` instead of `Context`, which is shorter
+  and easier to read
+- Add `Tree::eval_xyz` and `Tree::if_nonzero_else`, which forward to the
+  relevant `Context` functions
+- Add `MathFunction::from_tree` and `MathFunction::from_trees` helper functions,
+  with a reasonable default implementation
+- Add `Tree::from_text` to match `Context::from_text`, and switch to using it in
+  many test functions
+- `Context::eval_xyz` now uses the `VmShape`'s point evaluator, instead of its
+  own implementation
+- Remove `VarError` and `ConstError` in favor of returning an `Option<..>`
+- Remove `NotAVar` and `TryFrom<Tree> for Var` in favor of the plain `var()`
 
 # 0.5.1
 The most significant change in this version is unlocking all-GPU rendering: we

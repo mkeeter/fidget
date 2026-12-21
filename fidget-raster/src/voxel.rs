@@ -555,14 +555,13 @@ pub fn render<F: Function + RenderHints>(
 #[cfg(test)]
 mod test {
     use super::*;
-    use fidget_core::{Context, var::Var, vm::VmShape};
+    use fidget_core::{context::Tree, var::Var, vm::VmShape};
 
     /// Make sure we don't crash if there's only a single tile
     #[test]
     fn test_tile_queues() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let shape = VmShape::new(&ctx, x).unwrap().try_into().unwrap();
+        let x = Tree::x();
+        let shape = VmShape::from_tree(&x).try_into().unwrap();
 
         let cfg = RenderConfig::from_size(128.into()); // very small
         let image = cfg.run(shape);
@@ -571,9 +570,8 @@ mod test {
 
     #[test]
     fn cancel_render() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
-        let shape = VmShape::new(&ctx, x).unwrap().try_into().unwrap();
+        let x = Tree::x();
+        let shape = VmShape::from_tree(&x).try_into().unwrap();
 
         let render_cfg = RenderConfig::from_size(64.into());
         let eval_cfg = EvalConfig::default();
@@ -584,12 +582,9 @@ mod test {
 
     #[test]
     fn shape_with_var() {
-        let mut ctx = Context::new();
-        let x = ctx.x();
         let var = Var::new();
-        let v = ctx.var(var);
-        let s = ctx.sub(x, v).unwrap();
-        let shape = VmShape::new(&ctx, s).unwrap();
+        let s = Tree::x() - var;
+        let shape = VmShape::from_tree(&s);
 
         let cfg = RenderConfig::from_size(64.into());
 

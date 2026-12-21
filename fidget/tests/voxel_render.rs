@@ -15,7 +15,7 @@ fn sphere_var<F: Function + MathFunction + RenderHints>() {
     let v = Var::new();
     let c = Tree::from(v);
     let sphere = (x.square() + y.square() + z.square()).sqrt() - c;
-    let shape = Shape::<F>::from(sphere);
+    let shape = Shape::<F>::from_tree(&sphere);
 
     let size = 32;
     for scale in [1.0, 0.5] {
@@ -114,7 +114,9 @@ mod wgpu {
                 let sphere = (x.square() + y.square() + z.square()).sqrt()
                     - Tree::constant(r);
                 let shape = gpu
-                    .build_render_shape(&fidget::vm::VmShape::from(sphere))
+                    .build_render_shape(&fidget::vm::VmShape::from_tree(
+                        &sphere,
+                    ))
                     .unwrap();
                 let image = ctx
                     .run(
@@ -147,7 +149,7 @@ mod wgpu {
         let v = Var::new();
         let c = Tree::from(v);
         let sphere = (x.square() + y.square() + z.square()).sqrt() - c;
-        let shape = fidget::vm::VmShape::from(sphere);
+        let shape = fidget::vm::VmShape::from_tree(&sphere);
         let ctx = fidget_wgpu::voxel::render::Context::new(&gpu);
         let render_shape = gpu.build_render_shape(&shape).unwrap();
 

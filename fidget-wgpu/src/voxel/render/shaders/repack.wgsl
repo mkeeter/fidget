@@ -43,8 +43,11 @@ fn repack_main(
     // `count` is at offset 3 in the struct
     let offset = atomicAdd(&strata_tiles[i + 3], 1u);
 
+    // `tile_size` is at offset 4 in the strata
+    atomicStore(&strata_tiles[i + 4], tiles_out.tile_size);
+
     // the actual tile index is somewhere past the 4th word
-    atomicStore(&strata_tiles[i + 4 + offset], t);
+    atomicStore(&strata_tiles[i + 5 + offset], t);
 
     // Write the workgroup sizes to the first 3 words in the `struct`
     // We dispatch a maximum of [32768, 1, 1] and iterate in the shader
@@ -66,8 +69,8 @@ fn strata_size_bytes() -> u32 {
     let nx = config.render_size.x / 64u;
     let ny = config.render_size.y / 64u;
 
-    // Each strata has a [vec3u, u32] header, adding 4 words
-    let size_words = nx * ny + 4u;
+    // Each strata has a [vec3u, u32, u32] header, adding 4 words
+    let size_words = nx * ny + 5u;
     let size_bytes = size_words * 4u;
 
     // Snap to `min_storage_buffer_offset_alignment`

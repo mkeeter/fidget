@@ -1,11 +1,15 @@
 //! Context-free math trees
 use super::op::{BinaryOpcode, UnaryOpcode};
-use crate::{context::NotAVar, var::Var};
+use crate::{
+    context::{Context, EvalError, ParseError},
+    var::Var,
+};
 use ordered_float::OrderedFloat;
 use std::{
     cmp::Ordering,
     collections::{HashMap, HashSet, hash_map::DefaultHasher},
     hash::Hasher,
+    io::Read,
     sync::Arc,
 };
 
@@ -382,9 +386,47 @@ impl Tree {
 
     /// Performs symbolic differentiation with respect to the given variable
     pub fn deriv(&self, v: Var) -> Tree {
-        let mut ctx = crate::Context::new();
-        let node = ctx.import(self);
-        ctx.deriv(node, v).and_then(|d| ctx.export(d)).unwrap()
+        Context::with_ctx(|mut ctx| {
+            let node = ctx.import(self);
+            let d = ctx.deriv(node, v);
+            ctx.export(d)
+        })
+    }
+
+    /// Evaluates the given node with the provided values for X, Y, and Z.
+    ///
+    /// This is inefficient because it constructs a
+    /// [`VmFunction`](crate::vm::VmFunction) under the hood (and then discards
+    /// it); if you will be doing many evaluations, consider building a
+    /// [`Shape`](crate::shape::Shape) of some kind and using its evaluators
+    /// instead.
+    ///
+    /// ```
+    /// # use fidget_core::context::Tree;
+    /// let op = Tree::x() * Tree::y() / Tree::z();
+    /// let v = op.eval_xyz(3.0, 5.0, 2.0).unwrap();
+    /// assert_eq!(v, 7.5); // (3.0 * 5.0) / 2.0
+    /// ```
+    pub fn eval_xyz(&self, x: f32, y: f32, z: f32) -> Result<f32, EvalError> {
+        Context::with_ctx(|mut ctx| {
+            let node = ctx.import(self);
+            ctx.eval_xyz(node, x, y, z)
+        })
+    }
+
+    /// Builds a node that returns the first node if this tree is not
+    /// equal to zero, else returns the other node
+    ///
+    /// In other words, the result is `a` if `condition != 0`, otherwise the
+    /// result is `b`.
+    pub fn if_nonzero_else<A: Into<Tree>, B: Into<Tree>>(
+        &self,
+        a: A,
+        b: B,
+    ) -> Tree {
+        let lhs = self.and(a);
+        let rhs = self.not().and(b);
+        lhs.or(rhs)
     }
 
     /// Raises this tree to the power of an integer using exponentiation by squaring
@@ -417,16 +459,34 @@ impl Tree {
         }
         x
     }
-}
 
-impl TryFrom<Tree> for Var {
-    type Error = NotAVar;
-    fn try_from(t: Tree) -> Result<Var, NotAVar> {
-        t.var().ok_or(NotAVar)
+    /// Parses a flat text representation of a math tree. For example, the
+    /// circle `(- (+ (square x) (square y)) 1)` can be parsed from
+    /// ```
+    /// # use fidget_core::context::Tree;
+    /// let txt = "
+    /// ## This is a comment!
+    /// 0x600000b90000 var-x
+    /// 0x600000b900a0 square 0x600000b90000
+    /// 0x600000b90050 var-y
+    /// 0x600000b900f0 square 0x600000b90050
+    /// 0x600000b90140 add 0x600000b900a0 0x600000b900f0
+    /// 0x600000b90190 sqrt 0x600000b90140
+    /// 0x600000b901e0 const 1
+    /// ";
+    /// let tree = Tree::from_text(&mut txt.as_bytes()).unwrap();
+    /// ```
+    ///
+    /// This representation is loosely defined and only intended for use in
+    /// quick experiments.
+    pub fn from_text<R: Read>(r: R) -> Result<Self, ParseError> {
+        Context::with_ctx(|mut ctx| {
+            ctx.from_text(r).map(|root| ctx.export(root))
+        })
     }
 }
 
-/// See [`Context`](crate::Context) for documentation of these functions
+/// See [`Context`] for documentation of these functions
 #[allow(missing_docs)]
 impl Tree {
     pub fn x() -> Self {
@@ -467,6 +527,18 @@ impl Tree {
     }
     pub fn min<T: Into<Tree>>(&self, other: T) -> Self {
         Self::op_binary(self.clone(), other.into(), BinaryOpcode::Min)
+    }
+    pub fn add<T: Into<Tree>>(&self, other: T) -> Self {
+        Self::op_binary(self.clone(), other.into(), BinaryOpcode::Add)
+    }
+    pub fn sub<T: Into<Tree>>(&self, other: T) -> Self {
+        Self::op_binary(self.clone(), other.into(), BinaryOpcode::Sub)
+    }
+    pub fn mul<T: Into<Tree>>(&self, other: T) -> Self {
+        Self::op_binary(self.clone(), other.into(), BinaryOpcode::Mul)
+    }
+    pub fn div<T: Into<Tree>>(&self, other: T) -> Self {
+        Self::op_binary(self.clone(), other.into(), BinaryOpcode::Div)
     }
     pub fn compare<T: Into<Tree>>(&self, other: T) -> Self {
         Self::op_binary(self.clone(), other.into(), BinaryOpcode::Compare)
@@ -567,7 +639,7 @@ impl std::ops::Neg for Tree {
 #[cfg(test)]
 mod test {
     use super::*;
-    use crate::Context;
+    use crate::context::Context;
     use std::hash::BuildHasher;
 
     #[test]
@@ -577,10 +649,11 @@ mod test {
         assert!(!x1.ptr_eq(&x2)); // shallow equality
         assert_eq!(x1, x2); // deep equality
 
-        let mut ctx = Context::new();
-        let x1 = ctx.import(&x1);
-        let x2 = ctx.import(&x2);
-        assert_eq!(x1, x2);
+        Context::with_ctx(|mut ctx| {
+            let x1 = ctx.import(&x1);
+            let x2 = ctx.import(&x2);
+            assert_eq!(x1, x2);
+        });
     }
 
     #[test]
@@ -589,62 +662,73 @@ mod test {
         let s = Tree::x() + 1.0;
 
         let v = s.remap_xyz(Tree::y(), Tree::z(), Tree::x());
-        let mut ctx = Context::new();
-        let v_ = ctx.import(&v);
-        assert_eq!(ctx.eval_xyz(v_, 0.0, 1.0, 0.0).unwrap(), 2.0);
+        Context::with_ctx(|mut ctx| {
+            let v_ = ctx.import(&v);
+            assert_eq!(ctx.eval_xyz(v_, 0.0, 1.0, 0.0).unwrap(), 2.0);
+        });
 
         let v = s.remap_xyz(Tree::z(), Tree::x(), Tree::y());
-        let mut ctx = Context::new();
-        let v_ = ctx.import(&v);
-        assert_eq!(ctx.eval_xyz(v_, 0.0, 0.0, 1.0).unwrap(), 2.0);
+        Context::with_ctx(|mut ctx| {
+            let v_ = ctx.import(&v);
+            assert_eq!(ctx.eval_xyz(v_, 0.0, 0.0, 1.0).unwrap(), 2.0);
+        });
 
         let v = s.remap_xyz(Tree::x(), Tree::y(), Tree::z());
-        let mut ctx = Context::new();
-        let v_ = ctx.import(&v);
-        assert_eq!(ctx.eval_xyz(v_, 1.0, 0.0, 0.0).unwrap(), 2.0);
+        Context::with_ctx(|mut ctx| {
+            let v_ = ctx.import(&v);
+            assert_eq!(ctx.eval_xyz(v_, 1.0, 0.0, 0.0).unwrap(), 2.0);
+        });
 
         // Remapping Y
         let s = Tree::y() + 1.0;
 
         let v = s.remap_xyz(Tree::y(), Tree::z(), Tree::x());
-        let mut ctx = Context::new();
-        let v_ = ctx.import(&v);
-        assert_eq!(ctx.eval_xyz(v_, 0.0, 0.0, 1.0).unwrap(), 2.0);
+        Context::with_ctx(|mut ctx| {
+            let v_ = ctx.import(&v);
+            assert_eq!(ctx.eval_xyz(v_, 0.0, 0.0, 1.0).unwrap(), 2.0);
+        });
 
         let v = s.remap_xyz(Tree::z(), Tree::x(), Tree::y());
-        let mut ctx = Context::new();
-        let v_ = ctx.import(&v);
-        assert_eq!(ctx.eval_xyz(v_, 1.0, 0.0, 0.0).unwrap(), 2.0);
+        Context::with_ctx(|mut ctx| {
+            let v_ = ctx.import(&v);
+            assert_eq!(ctx.eval_xyz(v_, 1.0, 0.0, 0.0).unwrap(), 2.0);
+        });
 
         let v = s.remap_xyz(Tree::x(), Tree::y(), Tree::z());
-        let mut ctx = Context::new();
-        let v_ = ctx.import(&v);
-        assert_eq!(ctx.eval_xyz(v_, 0.0, 1.0, 0.0).unwrap(), 2.0);
+        Context::with_ctx(|mut ctx| {
+            let v_ = ctx.import(&v);
+            assert_eq!(ctx.eval_xyz(v_, 0.0, 1.0, 0.0).unwrap(), 2.0);
+        });
 
         // Remapping Z
         let s = Tree::z() + 1.0;
 
         let v = s.remap_xyz(Tree::y(), Tree::z(), Tree::x());
-        let mut ctx = Context::new();
-        let v_ = ctx.import(&v);
-        assert_eq!(ctx.eval_xyz(v_, 1.0, 0.0, 0.0).unwrap(), 2.0);
+        Context::with_ctx(|mut ctx| {
+            let v_ = ctx.import(&v);
+            assert_eq!(ctx.eval_xyz(v_, 1.0, 0.0, 0.0).unwrap(), 2.0);
+        });
 
         let v = s.remap_xyz(Tree::z(), Tree::x(), Tree::y());
-        let mut ctx = Context::new();
-        let v_ = ctx.import(&v);
-        assert_eq!(ctx.eval_xyz(v_, 0.0, 1.0, 0.0).unwrap(), 2.0);
+        Context::with_ctx(|mut ctx| {
+            let v_ = ctx.import(&v);
+            assert_eq!(ctx.eval_xyz(v_, 0.0, 1.0, 0.0).unwrap(), 2.0);
+        });
 
         let v = s.remap_xyz(Tree::x(), Tree::y(), Tree::z());
-        let mut ctx = Context::new();
-        let v_ = ctx.import(&v);
-        assert_eq!(ctx.eval_xyz(v_, 0.0, 0.0, 1.0).unwrap(), 2.0);
+        Context::with_ctx(|mut ctx| {
+            let v_ = ctx.import(&v);
+            assert_eq!(ctx.eval_xyz(v_, 0.0, 0.0, 1.0).unwrap(), 2.0);
+        });
 
         // Test remapping to a constant
         let s = Tree::x() + 1.0;
         let one = Tree::constant(3.0);
         let v = s.remap_xyz(one, Tree::y(), Tree::z());
-        let v_ = ctx.import(&v);
-        assert_eq!(ctx.eval_xyz(v_, 0.0, 1.0, 0.0).unwrap(), 4.0);
+        Context::with_ctx(|mut ctx| {
+            let v_ = ctx.import(&v);
+            assert_eq!(ctx.eval_xyz(v_, 0.0, 1.0, 0.0).unwrap(), 4.0);
+        });
     }
 
     #[test]
@@ -663,13 +747,16 @@ mod test {
         };
         assert!(matches!(&**target, TreeOp::Input(Var::X)));
 
-        let mut ctx = Context::new();
-        let v_ = ctx.import(&s);
+        Context::with_ctx(|mut ctx| {
+            let v_ = ctx.import(&s);
 
-        assert!((ctx.eval_xyz(v_, 0.0, 1.0, 0.0).unwrap() - 1.0).abs() < 1e-6);
-        assert!(
-            (ctx.eval_xyz(v_, 0.0, -2.0, 0.0).unwrap() - -2.0).abs() < 1e-6
-        );
+            assert!(
+                (ctx.eval_xyz(v_, 0.0, 1.0, 0.0).unwrap() - 1.0).abs() < 1e-6
+            );
+            assert!(
+                (ctx.eval_xyz(v_, 0.0, -2.0, 0.0).unwrap() - -2.0).abs() < 1e-6
+            );
+        });
     }
 
     #[test]
@@ -691,10 +778,11 @@ mod test {
         assert!(matches!(&**target, TreeOp::Input(Var::X)));
 
         // Basic evaluation testing
-        let mut ctx = Context::new();
-        let v_ = ctx.import(&s);
-        assert_eq!(ctx.eval_xyz(v_, 1.0, 0.0, 0.0).unwrap(), 3.5);
-        assert_eq!(ctx.eval_xyz(v_, 2.0, 0.0, 0.0).unwrap(), 4.0);
+        Context::with_ctx(|mut ctx| {
+            let v_ = ctx.import(&s);
+            assert_eq!(ctx.eval_xyz(v_, 1.0, 0.0, 0.0).unwrap(), 3.5);
+            assert_eq!(ctx.eval_xyz(v_, 2.0, 0.0, 0.0).unwrap(), 4.0);
+        });
 
         // Do the same thing but testing collapsing in `Context::import`
         let manual = TreeOp::RemapAffine {
@@ -705,20 +793,22 @@ mod test {
             mat: translate,
         }
         .into();
-        let mut ctx = Context::new();
-        let v_ = ctx.import(&manual);
-        assert_eq!(ctx.eval_xyz(v_, 1.0, 0.0, 0.0).unwrap(), 3.5);
-        assert_eq!(ctx.eval_xyz(v_, 2.0, 0.0, 0.0).unwrap(), 4.0);
+        Context::with_ctx(|mut ctx| {
+            let v_ = ctx.import(&manual);
+            assert_eq!(ctx.eval_xyz(v_, 1.0, 0.0, 0.0).unwrap(), 3.5);
+            assert_eq!(ctx.eval_xyz(v_, 2.0, 0.0, 0.0).unwrap(), 4.0);
+        });
 
         // Swap the order and make sure it still works
         let s = Tree::x();
         let s = s.remap_affine(scale);
         let s = s.remap_affine(translate);
 
-        let mut ctx = Context::new();
-        let v_ = ctx.import(&s);
-        assert_eq!(ctx.eval_xyz(v_, 1.0, 0.0, 0.0).unwrap(), 2.0);
-        assert_eq!(ctx.eval_xyz(v_, 2.0, 0.0, 0.0).unwrap(), 2.5);
+        Context::with_ctx(|mut ctx| {
+            let v_ = ctx.import(&s);
+            assert_eq!(ctx.eval_xyz(v_, 1.0, 0.0, 0.0).unwrap(), 2.0);
+            assert_eq!(ctx.eval_xyz(v_, 2.0, 0.0, 0.0).unwrap(), 2.5);
+        });
     }
 
     #[test]
@@ -826,21 +916,22 @@ mod test {
         let mut tx_total = 0;
         let mut ty_total = 0;
 
-        // CI is less predictable, so average over a larger count
-        let n = if std::env::var("CI").is_ok() { 20 } else { 5 };
-        for _ in 0..n {
-            let mut ctx = Context::new();
-            let t = std::time::Instant::now();
-            ctx.import(&x); // we should not panic here!
-            let tx = t.elapsed();
+        const N: u128 = 20;
+        for _ in 0..N {
+            let tx = Context::with_ctx(|mut ctx| {
+                let t = std::time::Instant::now();
+                ctx.import(&x); // we should not panic here!
+                t.elapsed()
+            });
 
-            // `y` should be deduplicated while importing, and therefore should take
-            // about the same time as importing `x`.
+            // `y` should be deduplicated while importing, and therefore should
+            // take about the same time as importing `x`.
             let y = x.clone() + x.clone();
-            let mut ctx = Context::new();
-            let t = std::time::Instant::now();
-            ctx.import(&y);
-            let ty = t.elapsed();
+            let ty = Context::with_ctx(|mut ctx| {
+                let t = std::time::Instant::now();
+                ctx.import(&y);
+                t.elapsed()
+            });
 
             let tx_millis = tx.as_millis();
             let ty_millis = ty.as_millis();
@@ -852,31 +943,34 @@ mod test {
         assert!(
             err_frac < 0.1,
             "too much time difference between {:?} ms and {:?} ms",
-            tx_total / n,
-            ty_total / n,
+            tx_total / N,
+            ty_total / N,
         );
     }
 
     #[test]
     fn tree_remap_multi() {
-        let mut ctx = Context::new();
+        Context::with_ctx(|mut ctx| {
+            let out = Tree::x() + Tree::y() + Tree::z();
+            let out = out.remap_xyz(
+                Tree::x() * 2.0,
+                Tree::y() * 3.0,
+                Tree::z() * 5.0,
+            );
 
-        let out = Tree::x() + Tree::y() + Tree::z();
-        let out =
-            out.remap_xyz(Tree::x() * 2.0, Tree::y() * 3.0, Tree::z() * 5.0);
+            let v_ = ctx.import(&out);
+            assert_eq!(ctx.eval_xyz(v_, 1.0, 1.0, 1.0).unwrap(), 10.0);
+            assert_eq!(ctx.eval_xyz(v_, 2.0, 1.0, 1.0).unwrap(), 12.0);
+            assert_eq!(ctx.eval_xyz(v_, 2.0, 2.0, 1.0).unwrap(), 15.0);
+            assert_eq!(ctx.eval_xyz(v_, 2.0, 2.0, 2.0).unwrap(), 20.0);
 
-        let v_ = ctx.import(&out);
-        assert_eq!(ctx.eval_xyz(v_, 1.0, 1.0, 1.0).unwrap(), 10.0);
-        assert_eq!(ctx.eval_xyz(v_, 2.0, 1.0, 1.0).unwrap(), 12.0);
-        assert_eq!(ctx.eval_xyz(v_, 2.0, 2.0, 1.0).unwrap(), 15.0);
-        assert_eq!(ctx.eval_xyz(v_, 2.0, 2.0, 2.0).unwrap(), 20.0);
-
-        let out = out.remap_xyz(Tree::y(), Tree::z(), Tree::x());
-        let v_ = ctx.import(&out);
-        assert_eq!(ctx.eval_xyz(v_, 1.0, 1.0, 1.0).unwrap(), 10.0);
-        assert_eq!(ctx.eval_xyz(v_, 2.0, 1.0, 1.0).unwrap(), 15.0);
-        assert_eq!(ctx.eval_xyz(v_, 2.0, 2.0, 1.0).unwrap(), 17.0);
-        assert_eq!(ctx.eval_xyz(v_, 2.0, 2.0, 2.0).unwrap(), 20.0);
+            let out = out.remap_xyz(Tree::y(), Tree::z(), Tree::x());
+            let v_ = ctx.import(&out);
+            assert_eq!(ctx.eval_xyz(v_, 1.0, 1.0, 1.0).unwrap(), 10.0);
+            assert_eq!(ctx.eval_xyz(v_, 2.0, 1.0, 1.0).unwrap(), 15.0);
+            assert_eq!(ctx.eval_xyz(v_, 2.0, 2.0, 1.0).unwrap(), 17.0);
+            assert_eq!(ctx.eval_xyz(v_, 2.0, 2.0, 2.0).unwrap(), 20.0);
+        });
     }
 
     #[test]
@@ -885,17 +979,19 @@ mod test {
         for _ in 0..100_000 {
             x += 1.0;
         }
-        let mut ctx = Context::new();
-        let start = std::time::Instant::now();
-        ctx.import(&x);
-        let small = start.elapsed();
+        let small = Context::with_ctx(|mut ctx| {
+            let start = std::time::Instant::now();
+            ctx.import(&x);
+            start.elapsed()
+        });
 
         // Build a new tree with 4 copies of the original
         let x = x.clone() * x.clone() * x.clone() * x;
-        let mut ctx = Context::new();
-        let start = std::time::Instant::now();
-        ctx.import(&x);
-        let large = start.elapsed();
+        let large = Context::with_ctx(|mut ctx| {
+            let start = std::time::Instant::now();
+            ctx.import(&x);
+            start.elapsed()
+        });
 
         assert!(
             large.as_millis() < small.as_millis() * 2,
@@ -909,20 +1005,22 @@ mod test {
         for _ in 0..100_000 {
             x += 1.0;
         }
-        let mut ctx = Context::new();
-        let start = std::time::Instant::now();
-        ctx.import(&x);
-        let small = start.elapsed();
+        let small = Context::with_ctx(|mut ctx| {
+            let start = std::time::Instant::now();
+            ctx.import(&x);
+            start.elapsed()
+        });
 
         // Build a new tree with 4 remapped versions of the original
         let x = x.remap_xyz(Tree::y(), Tree::z(), Tree::x())
             * x.remap_xyz(Tree::z(), Tree::x(), Tree::y())
             * x.remap_xyz(Tree::y(), Tree::x(), Tree::z())
             * x;
-        let mut ctx = Context::new();
-        let start = std::time::Instant::now();
-        ctx.import(&x);
-        let large = start.elapsed();
+        let large = Context::with_ctx(|mut ctx| {
+            let start = std::time::Instant::now();
+            ctx.import(&x);
+            start.elapsed()
+        });
 
         assert!(
             large.as_millis() > small.as_millis() * 2,
@@ -936,9 +1034,10 @@ mod test {
         let a = Tree::from(3);
         let b = a * 5;
 
-        let mut ctx = Context::new();
-        let root = ctx.import(&b);
-        assert_eq!(ctx.get_const(root).unwrap(), 15.0);
+        Context::with_ctx(|mut ctx| {
+            let root = ctx.import(&b);
+            assert_eq!(ctx.get_const(root).unwrap(), 15.0);
+        });
     }
 
     #[test]
@@ -967,15 +1066,18 @@ mod test {
         let c = a.pow(-3);
         let d = a.pow(0);
 
-        let mut ctx = Context::new();
-        let root = ctx.import(&b);
-        assert_eq!(ctx.get_const(root).unwrap(), 27.0);
-        ctx.clear();
-        let root = ctx.import(&c);
-        assert_eq!(ctx.get_const(root).unwrap(), (1f32 / 3.0).powi(3));
-        ctx.clear();
-        let root = ctx.import(&d);
-        assert_eq!(ctx.get_const(root).unwrap(), 1.0);
+        Context::with_ctx(|mut ctx| {
+            let root = ctx.import(&b);
+            assert_eq!(ctx.get_const(root).unwrap(), 27.0);
+        });
+        Context::with_ctx(|mut ctx| {
+            let root = ctx.import(&c);
+            assert_eq!(ctx.get_const(root).unwrap(), (1f32 / 3.0).powi(3));
+        });
+        Context::with_ctx(|mut ctx| {
+            let root = ctx.import(&d);
+            assert_eq!(ctx.get_const(root).unwrap(), 1.0);
+        });
     }
 
     #[test]
@@ -994,9 +1096,10 @@ mod test {
             .unwrap();
         let t: Transform = builder.build().unwrap().materialize().unwrap();
         assert_eq!(t.x, 1.0);
-        let mut ctx = Context::new();
-        let node = ctx.import(&t.tree);
-        assert_eq!(ctx.eval_xyz(node, 1.0, 2.0, 3.0).unwrap(), 5.0);
+        Context::with_ctx(|mut ctx| {
+            let node = ctx.import(&t.tree);
+            assert_eq!(ctx.eval_xyz(node, 1.0, 2.0, 3.0).unwrap(), 5.0);
+        });
     }
 
     #[test]
