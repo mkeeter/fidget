@@ -260,26 +260,23 @@ impl Bytecode {
                     imm = Some(input_map.get(&slot).cloned().unwrap_or(slot));
                 }
                 RegOp::Output(reg, slot) => {
-                    store_reg(1, reg)?;
+                    store_reg(2, reg)?;
                     imm = Some(slot);
                 }
 
                 RegOp::Load(reg, slot) => {
                     store_reg(1, reg)?;
-                    word[2] = u8::MAX;
                     mem_count = mem_count.max(slot + 1 - mem_offset);
                     imm = Some(slot - mem_offset);
                 }
                 RegOp::Store(reg, slot) => {
                     store_reg(2, reg)?;
-                    word[1] = u8::MAX;
                     mem_count = mem_count.max(slot + 1 - mem_offset);
                     imm = Some(slot - mem_offset);
                 }
 
                 RegOp::CopyImm(out, imm_f32) => {
                     store_reg(1, out)?;
-                    word[2] = u8::MAX;
                     imm = Some(imm_f32.to_bits());
                 }
                 RegOp::NegReg(out, reg)
@@ -319,7 +316,6 @@ impl Bytecode {
                 | RegOp::OrRegImm(out, reg, imm_f32) => {
                     store_reg(1, out)?;
                     store_reg(2, reg)?;
-                    word[3] = u8::MAX;
                     imm = Some(imm_f32.to_bits());
                 }
 
@@ -331,7 +327,6 @@ impl Bytecode {
                 | RegOp::ModImmReg(out, reg, imm_f32) => {
                     store_reg(1, out)?;
                     store_reg(3, reg)?;
-                    word[2] = u8::MAX;
                     imm = Some(imm_f32.to_bits());
                 }
 
@@ -403,7 +398,7 @@ mod test {
         assert_eq!(f32::from_bits(next()), 1.0);
         assert_eq!(
             next().to_le_bytes(),
-            [BytecodeOp::Output as u8, 0, 0xFF, 0xFF]
+            [BytecodeOp::Output as u8, 0xFF, 0, 0xFF]
         );
         assert_eq!(next(), 0); // output slot 0
         assert_eq!(next(), 0xFFFFFFFF); // end marker
@@ -474,7 +469,7 @@ mod test {
         // output[0] = $1
         assert_eq!(
             next().to_le_bytes(),
-            [BytecodeOp::Output as u8, 1, 0xFF, 0xFF]
+            [BytecodeOp::Output as u8, 0xFF, 1, 0xFF]
         );
         assert_eq!(next(), 0);
 

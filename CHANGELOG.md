@@ -9,6 +9,9 @@
   insert a "copy" instruction.  This fixes a minor performance regression in the
   `fidget-cli` implementation of GPU rendering: going from script to tree to
   `Context::import` previously led to right-biased graphs.
+- In Fidget bytecode, use byte 2 as the source register for the `OUTPUT` opcode,
+  for consistency with other operations.  Previously, we used byte 1, which is
+  the output **register**, rather than a source.
 
 # 0.6.0
 In this release, there are two big changes:
