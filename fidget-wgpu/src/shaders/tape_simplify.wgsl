@@ -55,7 +55,7 @@ fn simplify_tape(end: u32, tape_len: u32, stack: ptr<function, Stack>) -> u32 {
 
         if op[0] == OP_OUTPUT {
             // Mark the input register as live
-            live[op[1]] = true;
+            live[op[2]] = true;
         } else if !live[op[1]] {
             // This is a dead node, so we skip it and pop its choice
             switch op[0] {

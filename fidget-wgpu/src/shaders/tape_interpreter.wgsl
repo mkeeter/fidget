@@ -37,7 +37,7 @@ fn run_tape(start: u32, xyz: array<Value, 3>, stack: ptr<function, Stack>) -> Ta
         switch op[0] {
             case OP_OUTPUT: {
                 // XXX we're ignoring the output slot here
-                out.value = reg[op[1]];
+                out.value = reg[op[2]];
                 continue;
             }
             case OP_INPUT: {
