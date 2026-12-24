@@ -564,11 +564,21 @@ pub struct ExtrudeZ {
     pub upper: f32,
 }
 
+// adapted from https://iquilezles.org/articles/distfunctions/
 impl From<ExtrudeZ> for Tree {
     fn from(v: ExtrudeZ) -> Self {
         let (x, y, z) = Tree::axes();
-        let t = v.shape.remap_xyz(x, y, Tree::constant(0.0));
-        t.max((v.lower - z.clone()).max(z - v.upper))
+        let a = v.shape.remap_xyz(x, y, Tree::constant(0.0));
+        let b = (v.lower - z.clone()).max(z - v.upper);
+        let m = a.clone().max(b.clone());
+
+        let outside = (a.max(0.0).square() + b.max(0.0).square()).sqrt();
+
+        // Inside the solid both clamped parts are 0, so `outside` is sqrt(0), whose
+        // derivative is 0/0 = NaN.  Instead of adding the two forms, select by region
+        // (inside → `m`, outside → `outside`); the NaN derivative only occurs inside,
+        // where its branch is never selected.
+        m.max(0.0).and(outside).or(m)
     }
 }
 
