@@ -1764,7 +1764,7 @@ impl crate::Context for Context {
 
         let mut compute_pass =
             encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-                label: None,
+                label: Some("EEEEE"),
                 timestamp_writes: None,
             });
 

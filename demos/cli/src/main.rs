@@ -393,12 +393,52 @@ fn run3d_wgpu(
     };
     let mut image = Default::default();
     let start = std::time::Instant::now();
-    let mut workspace = ctx.workspace();
-    let mut buffers = ctx.buffers(image_size)?;
-    let mut out = gpu.read_buffer_for(buffers.output());
-    let shape = gpu.build_render_shape(&shape)?;
-    for _ in 0..settings.n {
-        image = ctx.run(&shape, cfg, &mut workspace, &mut buffers, &mut out)?;
+    let mut workspace = [ctx.workspace(), ctx.workspace()];
+    let mut buffers = [ctx.buffers(image_size)?, ctx.buffers(image_size)?];
+    let mut out = [
+        gpu.read_buffer_for(buffers[0].output()),
+        gpu.read_buffer_for(buffers[1].output()),
+    ];
+    let shape = [
+        gpu.build_render_shape(&shape)?,
+        gpu.build_render_shape(&shape)?,
+    ];
+
+    let mut staging = [
+        wgpu::util::StagingBelt::new(gpu.device.clone(), 1024),
+        wgpu::util::StagingBelt::new(gpu.device.clone(), 1024),
+    ];
+    for i in 0..settings.n {
+        let mut encoder = gpu.device.create_command_encoder(
+            &wgpu::CommandEncoderDescriptor {
+                label: Some(&format!("AHHHHHH {i}")),
+            },
+        );
+        for j in 0..2 {
+            ctx.encode(
+                &shape[j],
+                cfg,
+                &mut workspace[j],
+                &mut buffers[j],
+                &mut encoder,
+                &mut staging[j],
+            )?;
+        }
+        for j in 0..2 {
+            gpu.encode_copy(buffers[j].output(), &mut out[j], &mut encoder)?;
+        }
+        for j in 0..2 {
+            staging[j].finish();
+        }
+        gpu.queue.submit(Some(encoder.finish()));
+        for j in 0..2 {
+            staging[j].recall();
+        }
+
+        let [o0, o1] = &mut out;
+        let image1 = gpu.map_image(o0);
+        let _image2 = gpu.map_image(o1);
+        image = image1.image();
     }
     let _ = image;
     info!(
@@ -427,7 +467,7 @@ fn run3d_wgpu(
     let out_bytes = match mode {
         RenderMode3D::Heightmap => {
             merge_ctx.submit(
-                &buffers,
+                &buffers[0],
                 Settings {
                     denoise: false,
                     z_scale: zflatten,
@@ -448,7 +488,7 @@ fn run3d_wgpu(
         }
         RenderMode3D::BlurredOcclusion { denoise } => {
             merge_ctx.submit(
-                &buffers,
+                &buffers[0],
                 fidget::wgpu::voxel::merge::Settings {
                     denoise,
                     z_scale: zflatten,
@@ -467,7 +507,7 @@ fn run3d_wgpu(
         }
         RenderMode3D::RawOcclusion { denoise } => {
             merge_ctx.submit(
-                &buffers,
+                &buffers[0],
                 fidget::wgpu::voxel::merge::Settings {
                     denoise,
                     z_scale: zflatten,
@@ -486,7 +526,7 @@ fn run3d_wgpu(
         }
         RenderMode3D::Shaded { denoise, ssao } => {
             merge_ctx.submit(
-                &buffers,
+                &buffers[0],
                 fidget::wgpu::voxel::merge::Settings {
                     denoise,
                     z_scale: zflatten,
