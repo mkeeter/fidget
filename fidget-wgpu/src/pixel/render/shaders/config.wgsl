@@ -13,9 +13,6 @@ struct Config {
     /// Next empty position in `tape_data`
     tape_data_offset: atomic<u32>,
 
-    /// Render size, in voxels (always a multiple of 64)
-    render_size: vec2u,
-
     /// Image size, in pixels
     image_size: vec2u,
 
@@ -51,7 +48,7 @@ struct Config {
 fn get_tape_offset_for_level(corner_pos: vec2u, level: u32) -> u32 {
     var offset = 0u; // current position in the buffer
 
-    let size64 = config.render_size / 64;
+    let size64 = div_ceil_2u(config.image_size, 64);
     if level == 64u {
         // 64^2 root tile tapes are densely packed
         let corner_pos64 = corner_pos / 64;
@@ -60,7 +57,7 @@ fn get_tape_offset_for_level(corner_pos: vec2u, level: u32) -> u32 {
     }
     offset += size64.x * size64.y;
 
-    let size8 = config.render_size / 8;
+    let size8 = div_ceil_2u(config.image_size, 8);
     if level == 8u {
         let corner_pos8 = corner_pos / 8;
         return offset + corner_pos8.x + corner_pos8.y * size8.x;

@@ -21,7 +21,7 @@ fn pixel_tile_worker(
     local_id: vec2u
 ) {
     // Convert to a size in subtile units
-    let size8 = config.render_size / 8;
+    let size8 = div_ceil_2u(config.image_size, 8);
 
     // Get global tile position, in tile8 coordinates
     let t = tiles_in.active_tiles[active_tile8_index];

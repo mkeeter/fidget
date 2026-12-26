@@ -33,8 +33,8 @@ fn interval_tile_worker(
     let subtile_size = tile_size / 8;
 
     // Convert to a size in tile units
-    let size_tiles = config.render_size / tile_size;
-    let size_subtiles = size_tiles * 8u;
+    let size_tiles = div_ceil_2u(config.image_size, tile_size);
+    let size_subtiles = div_ceil_2u(config.image_size, subtile_size);
 
     // Get global tile position, in tile coordinates.  The top bit indicates
     // that the tile is filled.
@@ -46,6 +46,13 @@ fn interval_tile_worker(
     // Subtile corner position
     let subtile_corner = tile_corner * 8 + local_id;
     let subtile_index_xy = subtile_corner.x + subtile_corner.y * size_subtiles.x;
+
+    // Subtiles in the farthest tiles may be outside of our render region
+    if subtile_corner.x >= size_subtiles.x ||
+       subtile_corner.y >= size_subtiles.y
+    {
+        return;
+    }
 
     // Subtile corner position, in voxels
     let corner_pos = subtile_corner * subtile_size;
