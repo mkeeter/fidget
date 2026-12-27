@@ -4,28 +4,28 @@
 @group(2) @binding(3) var<storage, read_write> tile4_zmin: array<atomic<u32>>;
 @group(2) @binding(4) var<storage, read_write> voxels: array<u32>;
 
-// Dispatched as an 2D workgroup across render_size pixels
+// Dispatched as an 2D workgroup across `image_size.div_ceil(8)` pixels
 @compute @workgroup_size(8, 8)
 fn merge_main(
     @builtin(global_invocation_id) global_id: vec3u
 ) {
     // Clamp to render size (which is always >= image size)
-    if global_id.x >= config.render_size.x ||
-       global_id.y >= config.render_size.y
+    if global_id.x >= config.image_size.x ||
+       global_id.y >= config.image_size.y
     {
         return;
     }
 
     // Precompute useful sizes
-    let size64 = config.render_size / 64;
-    let size16 = size64 * 4u;
-    let size4 = size16 * 4u;
+    let size64 = div_ceil_3u(config.image_size, 64);
+    let size16 = div_ceil_3u(config.image_size, 16);
+    let size4 = div_ceil_3u(config.image_size, 4);
 
     // Compute indices within tile data (using render size bounds)
     let index64 = global_id.x / 64 + global_id.y / 64 * size64.x;
     let index16 = global_id.x / 16 + global_id.y / 16 * size16.x;
     let index4 = global_id.x / 4 + global_id.y / 4 * size4.x;
-    let index1 = global_id.x + global_id.y * config.render_size.x;
+    let index1 = global_id.x + global_id.y * config.image_size.x;
 
     // Merge larger tiles into the voxels image
     var out = voxels[index1];
@@ -48,7 +48,12 @@ fn merge_main(
         for (var i=0u; i < 4u && all_present; i++) {
             for (var j=0u; j < 4u && all_present; j++) {
                 let pos = corner + vec2u(i, j);
-                let index = pos.x + pos.y * config.render_size.x;
+                if pos.x >= config.image_size.x ||
+                   pos.y >= config.image_size.y
+                {
+                    continue;
+                }
+                let index = pos.x + pos.y * config.image_size.x;
                 let v = voxels[index];
                 if v != 0 {
                     new_zmin = min(new_zmin, v);

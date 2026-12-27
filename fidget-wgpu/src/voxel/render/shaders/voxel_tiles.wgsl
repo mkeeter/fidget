@@ -22,9 +22,9 @@ fn voxel_tile_worker(
     local_id: vec3u
 ) {
     // Convert to a size in tile units
-    let size64 = config.render_size / 64;
-    let size16 = size64 * 4u;
-    let size4 = size16 * 4u;
+    let size64 = div_ceil_3u(config.image_size, 64);
+    let size16 = div_ceil_3u(config.image_size, 16);
+    let size4 = div_ceil_3u(config.image_size, 4);
 
     // Get global tile position, in tile4 coordinates
     let t = tiles_in.active_tiles[active_tile4_index];
@@ -36,8 +36,16 @@ fn voxel_tile_worker(
     // Subtile corner position, in voxels
     let corner_pos = tile4_corner * 4 + local_id;
 
+    // Skip pixels outside of the (un-rounded) image bounds
+    if corner_pos.x >= config.image_size.x ||
+       corner_pos.y >= config.image_size.y ||
+       corner_pos.z >= config.image_size.z
+    {
+        return;
+    }
+
     let tile4_index_xy = tx + ty * size4.x;
-    let pixel_index_xy = corner_pos.x + corner_pos.y * config.render_size.x;
+    let pixel_index_xy = corner_pos.x + corner_pos.y * config.image_size.x;
     if tile4_zmin[tile4_index_xy] >= corner_pos.z {
         atomicMax(&result[pixel_index_xy], tile4_zmin[tile4_index_xy]);
         return;

@@ -251,66 +251,15 @@ struct Config {
     /// Initial offset in `tape_data`
     tape_data_offset: u32,
 
-    /// Render size, rounded up to the nearest multiple of 64
-    render_size: [u32; 3],
-
-    /// Number of words in the trailing tape buffer
-    tape_data_capacity: u32,
-
     /// Image size (not rounded)
     image_size: [u32; 3],
 
     /// Length of the root tape
     root_tape_len: u32,
+
+    /// Number of words in the trailing tape buffer
+    tape_data_capacity: u32,
     // This is followed by a flexible array member containing tape data
-}
-
-/// A render size is rounded up to the next multiple of 64 on every axis
-///
-/// The internal `VoxelSize` stores divided-by-64 values, so that the render
-/// size cannot be constructed with an invalid state.
-#[derive(Copy, Clone, Debug)]
-struct TileRenderSize(VoxelSize);
-
-impl From<VoxelSize> for TileRenderSize {
-    fn from(image_size: VoxelSize) -> Self {
-        let nx = image_size.width().div_ceil(64);
-        let ny = image_size.height().div_ceil(64);
-        let nz = image_size.depth().div_ceil(64);
-        Self(VoxelSize::new(nx, ny, nz))
-    }
-}
-
-impl TileRenderSize {
-    /// Number of tiles in the X axis
-    fn nx(&self) -> u32 {
-        self.0.width()
-    }
-
-    /// Number of tiles in the Y axis
-    fn ny(&self) -> u32 {
-        self.0.height()
-    }
-
-    /// Number of tiles in the Z axis
-    fn nz(&self) -> u32 {
-        self.0.depth()
-    }
-
-    /// Number of voxels in the X axis (always a multiple of 64)
-    fn width(&self) -> u32 {
-        self.0.width() * 64
-    }
-
-    /// Number of voxels in the Y axis (always a multiple of 64)
-    fn height(&self) -> u32 {
-        self.0.height() * 64
-    }
-
-    /// Number of voxels in the Z axis (always a multiple of 64)
-    fn depth(&self) -> u32 {
-        self.0.depth() * 64
-    }
 }
 
 /// Returns a shader for interval root tiles
@@ -415,9 +364,9 @@ struct RootContext {
 /// Per-strata offset in the root tiles list
 ///
 /// This must be equivalent to `strata_size_bytes` in the interval root shader
-fn strata_size_bytes(render_size: TileRenderSize) -> usize {
-    let nx = usize::try_from(render_size.nx()).unwrap();
-    let ny = usize::try_from(render_size.ny()).unwrap();
+fn strata_size_bytes(image_size: ImageSize) -> usize {
+    let nx = usize::try_from(image_size.width().div_ceil(64)).unwrap();
+    let ny = usize::try_from(image_size.height().div_ceil(64)).unwrap();
     // Snap to `min_storage_buffer_offset_alignment`
     ((nx * ny + 5) * std::mem::size_of::<u32>()).next_multiple_of(256)
 }
@@ -477,14 +426,14 @@ impl RootContext {
         buffers: &Buffers,
         compute_pass: &mut wgpu::ComputePass,
     ) {
-        let render_size = buffers.render_size();
         compute_pass.set_pipeline(self.root_pipeline.get(shape.reg_count));
         compute_pass.set_bind_group(2, &buffers.bind_groups.root, &[]);
 
-        // Workgroup is 4x4x4, so we divide by 4 here on each axis
-        let nx = render_size.nx().div_ceil(4);
-        let ny = render_size.ny().div_ceil(4);
-        let nz = render_size.nz().div_ceil(4);
+        // Workgroup is 4x4x4, so we divide by 64 to get tiles then by 4 to get
+        // workgroup count.
+        let nx = buffers.image_size.width().div_ceil(64).div_ceil(4);
+        let ny = buffers.image_size.height().div_ceil(64).div_ceil(4);
+        let nz = buffers.image_size.depth().div_ceil(64).div_ceil(4);
         compute_pass.dispatch_workgroups(nx, ny, nz);
     }
 }
@@ -553,7 +502,7 @@ impl RepackContext {
     fn run(
         &self,
         buffers: &Buffers,
-        render_size: TileRenderSize,
+        image_size: VoxelSize,
         compute_pass: &mut wgpu::ComputePass,
     ) {
         compute_pass.set_pipeline(&self.repack_pipeline);
@@ -563,9 +512,9 @@ impl RepackContext {
         // much; we just need one thread per possible output tile from the
         // previous stage, i.e. `(nx * ny * nz)` total threads.  This could be
         // optimized further with indirect dispatch, but ehhhhhhh
-        let nx = render_size.nx().div_ceil(64);
-        let ny = render_size.ny();
-        let nz = render_size.nz();
+        let nx = image_size.width().div_ceil(64).div_ceil(64);
+        let ny = image_size.height().div_ceil(64);
+        let nz = image_size.depth().div_ceil(64);
         compute_pass.dispatch_workgroups(nx, ny, nz);
     }
 }
@@ -917,7 +866,7 @@ tag!(TilesBufferTag, u32, usize, STORAGE | INDIRECT);
 tag!(SortedBufferTag, u32, usize, STORAGE | INDIRECT);
 tag!(ZminBufferTag, u32, ImageSize, STORAGE | COPY_DST);
 
-struct TileBuffers<const N: u64> {
+struct TileBuffers<const N: u32> {
     /// Tiles written by the stage outputting N³ tiles
     tiles: FlexBuffer<TilesBufferTag>,
     /// Sorted version of [`tiles`](Self::tiles)
@@ -926,13 +875,13 @@ struct TileBuffers<const N: u64> {
     zmin: FlexBuffer<ZminBufferTag>,
 }
 
-impl<const N: u64> TileBuffers<N> {
+impl<const N: u32> TileBuffers<N> {
     /// Returns a new `TileBuffers` object
     fn new(
         device: &wgpu::Device,
-        render_size: TileRenderSize,
+        image_size: VoxelSize,
     ) -> Result<Self, TileBuffersError> {
-        let tile_buf_size = Self::tile_buf_size(render_size);
+        let tile_buf_size = Self::tile_buf_size(image_size.into());
         let tiles =
             FlexBuffer::new(device, format!("active_tile{N}"), tile_buf_size)
                 .map_err(|err| TileBuffersError {
@@ -948,7 +897,7 @@ impl<const N: u64> TileBuffers<N> {
         let zmin = FlexBuffer::new(
             device,
             format!("tile{N}_zmin"),
-            Self::zmin_buf_size(render_size),
+            Self::zmin_buf_size(image_size.into()),
         )
         .map_err(|err| TileBuffersError {
             buf: TileBufferName::Zmin,
@@ -962,10 +911,11 @@ impl<const N: u64> TileBuffers<N> {
         })
     }
 
-    fn tile_buf_size(render_size: TileRenderSize) -> usize {
+    fn tile_buf_size(image_size: ImageSize) -> usize {
         let n = usize::try_from(N).unwrap();
-        let nx = usize::try_from(render_size.width()).unwrap() / n;
-        let ny = usize::try_from(render_size.height()).unwrap() / n;
+        let nx = usize::try_from(image_size.width()).unwrap().div_ceil(n);
+        let ny = usize::try_from(image_size.height()).unwrap().div_ceil(n);
+        assert!(64usize.is_multiple_of(n));
         let nz = 64 / n;
         // wg_dispatch: [u32; 3]
         // count: u32,
@@ -973,10 +923,10 @@ impl<const N: u64> TileBuffers<N> {
         5 + nx * ny * nz
     }
 
-    fn zmin_buf_size(render_size: TileRenderSize) -> ImageSize {
+    fn zmin_buf_size(image_size: ImageSize) -> ImageSize {
         ImageSize::new(
-            render_size.width() / u32::try_from(N).unwrap(),
-            render_size.height() / u32::try_from(N).unwrap(),
+            image_size.width().div_ceil(N),
+            image_size.height().div_ceil(N),
         )
     }
 }
@@ -1005,7 +955,7 @@ impl RootTileBuffers {
     /// Build a new root tiles buffer, which stores strata-packed tile lists
     fn new(
         device: &wgpu::Device,
-        render_size: TileRenderSize,
+        image_size: VoxelSize,
     ) -> Result<Self, RootTileBuffersError> {
         // Root tile buffers are always 64³ voxels
         const N: usize = 64;
@@ -1014,7 +964,7 @@ impl RootTileBuffers {
         let tiles = FlexBuffer::new(
             device,
             format!("tiles_out{N}"),
-            Self::tiles_buf_size(render_size),
+            Self::tiles_buf_size(image_size),
         )
         .map_err(|err| RootTileBuffersError {
             buf: RootTileBufferName::Tiles,
@@ -1024,14 +974,14 @@ impl RootTileBuffers {
         let strata = FlexBuffer::new(
             device,
             format!("strata_tile{N}"),
-            Self::strata_buf_size(render_size),
+            Self::strata_buf_size(image_size),
         )
         .map_err(|err| RootTileBuffersError {
             buf: RootTileBufferName::Strata,
             err,
         })?;
 
-        let z_buf_size = Self::z_buf_size(render_size);
+        let z_buf_size = Self::z_buf_size(image_size);
         let zmin = FlexBuffer::new(device, format!("tile{N}_zmin"), z_buf_size)
             .map_err(|err| RootTileBuffersError {
                 buf: RootTileBufferName::Zmin,
@@ -1050,24 +1000,27 @@ impl RootTileBuffers {
         })
     }
 
-    fn tiles_buf_size(render_size: TileRenderSize) -> usize {
-        let nx = usize::try_from(render_size.nx()).unwrap();
-        let ny = usize::try_from(render_size.ny()).unwrap();
-        let nz = usize::try_from(render_size.nz()).unwrap();
+    fn tiles_buf_size(image_size: VoxelSize) -> usize {
+        let nx = usize::try_from(image_size.width().div_ceil(64)).unwrap();
+        let ny = usize::try_from(image_size.height().div_ceil(64)).unwrap();
+        let nz = usize::try_from(image_size.depth().div_ceil(64)).unwrap();
         // wg_dispatch: [u32; 3] (unused)
         // count: u32,
         // tile_size: u32,
         5 + nx * ny * nz
     }
 
-    fn strata_buf_size(render_size: TileRenderSize) -> usize {
-        let nz = usize::try_from(render_size.nz()).unwrap();
-        let strata_size = strata_size_bytes(render_size);
+    fn strata_buf_size(image_size: VoxelSize) -> usize {
+        let nz = usize::try_from(image_size.depth().div_ceil(64)).unwrap();
+        let strata_size = strata_size_bytes(image_size.into());
         strata_size * nz
     }
 
-    fn z_buf_size(render_size: TileRenderSize) -> ImageSize {
-        ImageSize::new(render_size.nx(), render_size.ny())
+    fn z_buf_size(image_size: VoxelSize) -> ImageSize {
+        ImageSize::new(
+            image_size.width().div_ceil(64),
+            image_size.height().div_ceil(64),
+        )
     }
 }
 
@@ -1192,8 +1145,8 @@ impl Workspace {
 pub struct Buffers {
     /// Image render size
     ///
-    /// Note that the tile buffers below round up to the nearest root tile
-    /// (64³ voxels).
+    /// Note that the tile buffers below round up to the nearest tile
+    /// (64³, 16³, or 4³ voxels).
     image_size: VoxelSize,
 
     /// Map from tile to the relevant tape (as a start index)
@@ -1269,20 +1222,17 @@ impl Buffers {
 
     fn new(ctx: &Context, image_size: VoxelSize) -> Result<Self, BuffersError> {
         let device = &ctx.gpu.device;
-        let render_size = TileRenderSize::from(image_size);
-        let voxels = FlexBuffer::new(
-            device,
-            "voxels",
-            Self::voxels_buf_size(render_size),
-        )
-        .map_err(|err| BuffersError {
-            buf: BufferName::Voxels,
-            err,
-        })?;
+        let voxels =
+            FlexBuffer::new(device, "voxels", image_size).map_err(|err| {
+                BuffersError {
+                    buf: BufferName::Voxels,
+                    err,
+                }
+            })?;
         let tile_tapes = FlexBuffer::new(
             device,
             "tile tape",
-            Self::tile_tapes_buf_size(render_size),
+            Self::tile_tapes_buf_size(image_size),
         )
         .map_err(|err| BuffersError {
             buf: BufferName::TileTapes,
@@ -1297,19 +1247,19 @@ impl Buffers {
                 }
             })?;
         let tile64 =
-            RootTileBuffers::new(device, render_size).map_err(|err| {
+            RootTileBuffers::new(device, image_size).map_err(|err| {
                 BuffersError {
                     buf: BufferName::Tile64(err.buf),
                     err: err.err,
                 }
             })?;
-        let tile16 = TileBuffers::new(device, render_size).map_err(|err| {
+        let tile16 = TileBuffers::new(device, image_size).map_err(|err| {
             BuffersError {
                 buf: BufferName::Tile16(err.buf),
                 err: err.err,
             }
         })?;
-        let tile4 = TileBuffers::new(device, render_size).map_err(|err| {
+        let tile4 = TileBuffers::new(device, image_size).map_err(|err| {
             BuffersError {
                 buf: BufferName::Tile4(err.buf),
                 err: err.err,
@@ -1317,7 +1267,7 @@ impl Buffers {
         })?;
 
         let strata_bytes =
-            u64::try_from(strata_size_bytes(render_size)).unwrap();
+            u64::try_from(strata_size_bytes(image_size.into())).unwrap();
         let bind_groups = {
             let merge = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("merge bind group"),
@@ -1608,13 +1558,9 @@ impl Buffers {
         })
     }
 
-    fn render_size(&self) -> TileRenderSize {
-        self.image_size.into()
-    }
-
     /// Returns the size of one strata (in bytes)
     fn strata_size_bytes(&self) -> usize {
-        strata_size_bytes(self.render_size())
+        strata_size_bytes(self.image_size.into())
     }
 
     /// Returns the number of bytes in the `tile_tapes` buffer
@@ -1638,29 +1584,35 @@ impl Buffers {
     /// | index | index | index | ... |     16² XY tiles × 4  Z positions
     /// | index | index | index | ... |     4²  XY tiles × 16 Z positions
     /// ```
-    fn tile_tapes_buf_size(render_size: TileRenderSize) -> usize {
-        let nx = usize::try_from(render_size.nx()).unwrap();
-        let ny = usize::try_from(render_size.ny()).unwrap();
-        let nz = usize::try_from(render_size.nz()).unwrap();
+    fn tile_tapes_buf_size(image_size: VoxelSize) -> usize {
+        let x = usize::try_from(image_size.width()).unwrap();
+        let y = usize::try_from(image_size.height()).unwrap();
+        let z = usize::try_from(image_size.depth()).unwrap();
 
-        // Each tile contains 16³ and 4³ subtiles
-        let xy_size = (64usize / 4).pow(3) + (64usize / 16).pow(3);
-
-        // Total size computation:
-        //    nx * ny * nz + (nx * ny * xy_size)
-        // => nx * ny * (nz + xy_size)
-        nx.checked_mul(ny)
+        let tile64_count = x
+            .div_ceil(64)
+            .checked_mul(y.div_ceil(64))
             .unwrap()
-            .checked_mul(nz.checked_add(xy_size).unwrap())
+            .checked_mul(z.div_ceil(64))
+            .unwrap();
+        let tile16_count = x
+            .div_ceil(16)
+            .checked_mul(y.div_ceil(16))
             .unwrap()
-    }
+            .checked_mul(4)
+            .unwrap();
+        let tile4_count = x
+            .div_ceil(4)
+            .checked_mul(y.div_ceil(4))
+            .unwrap()
+            .checked_mul(16)
+            .unwrap();
 
-    fn voxels_buf_size(render_size: TileRenderSize) -> VoxelSize {
-        VoxelSize::new(
-            render_size.width(),
-            render_size.height(),
-            render_size.depth(),
-        )
+        tile64_count
+            .checked_add(tile16_count)
+            .unwrap()
+            .checked_add(tile4_count)
+            .unwrap()
     }
 }
 
@@ -1712,19 +1664,12 @@ impl crate::Context for Context {
         encoder: &mut wgpu::CommandEncoder,
         staging: &mut wgpu::util::StagingBelt,
     ) -> Result<(), MissingVar> {
-        let render_size = TileRenderSize::from(buffers.image_size);
-
         let mat =
             settings.world_to_model * buffers.image_size.screen_to_world();
         let start_offset = shape.bytecode_len.try_into().unwrap();
         let config = Config {
             mat: mat.data.as_slice().try_into().unwrap(),
             axes: shape.axes(),
-            render_size: [
-                render_size.width(),
-                render_size.height(),
-                render_size.depth(),
-            ],
             tape_data_capacity: TAPE_DATA_CAPACITY.try_into().unwrap(),
             image_size: [
                 buffers.image_size.width(),
@@ -1775,10 +1720,11 @@ impl crate::Context for Context {
         // Populate root tiles (64x64x64, densely packed)
         self.root_ctx.run(shape, buffers, &mut compute_pass);
         // Repack root tiles into strata
-        self.repack_ctx.run(buffers, render_size, &mut compute_pass);
+        self.repack_ctx
+            .run(buffers, buffers.image_size, &mut compute_pass);
 
         // Evaluate tiles in reverse-Z order by strata (64 voxels deep)
-        let strata_count = u64::from(render_size.depth()).div_ceil(64);
+        let strata_count = u64::from(buffers.image_size.depth()).div_ceil(64);
         for strata in 0..strata_count {
             self.interval_ctx.run(
                 workspace,
@@ -1980,13 +1926,12 @@ impl MergeContext {
         buffers: &Buffers,
         compute_pass: &mut wgpu::ComputePass,
     ) {
-        let render_size = buffers.render_size();
         compute_pass.set_pipeline(&self.pipeline);
         compute_pass.set_bind_group(2, &buffers.bind_groups.merge, &[]);
         compute_pass.set_bind_group(3, &workspace.clear_bind_group, &[]);
         compute_pass.dispatch_workgroups(
-            render_size.width().div_ceil(8),
-            render_size.height().div_ceil(8),
+            buffers.image_size.width().div_ceil(8),
+            buffers.image_size.height().div_ceil(8),
             1,
         );
     }
@@ -2003,7 +1948,7 @@ impl ResetContext {
         // we're using the buffers for multiple renders of different sizes!  To
         // be safe, we'll clear them here, rather than in a render pass.
         let strata_size_bytes = buffers.strata_size_bytes();
-        for s in 0..buffers.render_size().nz() {
+        for s in 0..buffers.image_size.depth().div_ceil(64) {
             encoder.clear_buffer(
                 buffers.tile64.strata.data(),
                 u64::from(s) * u64::try_from(strata_size_bytes).unwrap(),
