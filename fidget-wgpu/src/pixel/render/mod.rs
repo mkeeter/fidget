@@ -119,45 +119,6 @@ impl Default for Settings<'_> {
 
 ////////////////////////////////////////////////////////////////////////////////
 
-/// A render size is rounded up to the next multiple of 64 on every axis
-///
-/// The internal `ImageSize` stores divided-by-64 values, so that the render
-/// size cannot be constructed with an invalid state.
-#[derive(Copy, Clone, Debug)]
-struct TileRenderSize(ImageSize);
-
-impl From<ImageSize> for TileRenderSize {
-    fn from(image_size: ImageSize) -> Self {
-        let nx = image_size.width().div_ceil(64);
-        let ny = image_size.height().div_ceil(64);
-        Self(ImageSize::new(nx, ny))
-    }
-}
-
-impl TileRenderSize {
-    /// Number of tiles in the X axis
-    fn nx(&self) -> u32 {
-        self.0.width()
-    }
-
-    /// Number of tiles in the Y axis
-    fn ny(&self) -> u32 {
-        self.0.height()
-    }
-
-    /// Number of voxels in the X axis (always a multiple of 64)
-    fn width(&self) -> u32 {
-        self.0.width() * 64
-    }
-
-    /// Number of voxels in the Y axis (always a multiple of 64)
-    fn height(&self) -> u32 {
-        self.0.height() * 64
-    }
-}
-
-////////////////////////////////////////////////////////////////////////////////
-
 /// Root context, which produces a list of 64² tiles
 struct RootContext {
     /// Pipelines for 64² tile evaluation
@@ -219,15 +180,14 @@ impl RootContext {
         &self,
         buffers: &Buffers,
         reg_count: u8,
-        render_size: TileRenderSize,
+        image_size: ImageSize,
         compute_pass: &mut wgpu::ComputePass,
     ) {
         compute_pass.set_pipeline(self.root_pipeline.get(reg_count));
         compute_pass.set_bind_group(2, &buffers.bind_groups.root_tiles, &[]);
 
-        // Workgroup is 8x8x8, so we divide by 8 here on each axis
-        let nx = render_size.nx().div_ceil(8);
-        let ny = render_size.ny().div_ceil(8);
+        let nx = image_size.width().div_ceil(64).div_ceil(8);
+        let ny = image_size.height().div_ceil(64).div_ceil(8);
         compute_pass.dispatch_workgroups(nx, ny, 1);
     }
 }
@@ -409,9 +369,6 @@ struct Config {
     /// Initial offset in `tape_data`
     tape_data_offset: u32,
 
-    /// Render size, rounded up to the nearest multiple of 64
-    render_size: [u32; 2],
-
     /// Image size (not rounded)
     image_size: [u32; 2],
 
@@ -440,8 +397,8 @@ tag!(pub PixelBufferTag, RawDistancePixel, ImageSize, STORAGE | COPY_SRC | COPY_
 pub struct Buffers {
     /// Image render size
     ///
-    /// Note that the tile buffers below round up to the nearest root tile
-    /// (64² voxels).
+    /// Note that the tile buffers below round up to the nearest tile (either
+    /// 64² or 8²).
     image_size: ImageSize,
 
     /// Map from tile to the relevant tape (as a start index)
@@ -464,11 +421,10 @@ impl Buffers {
     /// Builds a new set of buffers for a particular render size
     fn new(ctx: &Context, image_size: ImageSize) -> Result<Self, BuffersError> {
         let device = &ctx.gpu.device;
-        let render_size = TileRenderSize::from(image_size);
         let tile_tapes = FlexBuffer::new(
             device,
             "tile tape",
-            Self::tile_tapes_buf_size(render_size),
+            Self::tile_tapes_buf_size(image_size),
         )
         .map_err(|err| BuffersError {
             buf: BufferName::TileTapes,
@@ -481,13 +437,13 @@ impl Buffers {
                     err,
                 }
             })?;
-        let tile64 = TileBuffers::new(device, render_size).map_err(|err| {
+        let tile64 = TileBuffers::new(device, image_size).map_err(|err| {
             BuffersError {
                 buf: BufferName::Tile64(err.buf),
                 err: err.err,
             }
         })?;
-        let tile8 = TileBuffers::new(device, render_size).map_err(|err| {
+        let tile8 = TileBuffers::new(device, image_size).map_err(|err| {
             BuffersError {
                 buf: BufferName::Tile8(err.buf),
                 err: err.err,
@@ -618,14 +574,14 @@ impl Buffers {
     /// | index | index | index | ... |     densely packed 64² tape indices
     /// | index | index | index | ... |     densely packed 8² tape indices
     /// ```
-    fn tile_tapes_buf_size(render_size: TileRenderSize) -> usize {
-        let nx = usize::try_from(render_size.nx()).unwrap();
-        let ny = usize::try_from(render_size.ny()).unwrap();
+    fn tile_tapes_buf_size(image_size: ImageSize) -> usize {
+        let x = usize::try_from(image_size.width()).unwrap();
+        let y = usize::try_from(image_size.height()).unwrap();
 
-        // Total size computation:
-        //    (nx * ny) + (nx * ny * 64)
-        // => nx * ny * 65
-        nx.checked_mul(ny).unwrap().checked_mul(65).unwrap()
+        let tile64_count = x.div_ceil(64).checked_mul(y.div_ceil(64)).unwrap();
+        let tile8_count = x.div_ceil(8).checked_mul(y.div_ceil(8)).unwrap();
+
+        tile64_count.checked_add(tile8_count).unwrap()
     }
 
     /// Returns a handle to the image storage buffer
@@ -753,7 +709,7 @@ tag!(TilesBufferTag, u32, usize, STORAGE | COPY_DST | INDIRECT);
 tag!(ValuesBufferTag, u32, ImageSize, STORAGE | COPY_DST);
 
 /// Root tile buffers store strata-packed tile lists
-struct TileBuffers<const N: usize> {
+struct TileBuffers<const N: u32> {
     /// Output tiles
     tiles: FlexBuffer<TilesBufferTag>,
 
@@ -790,24 +746,24 @@ impl std::fmt::Display for TileBufferName {
     }
 }
 
-impl<const N: usize> TileBuffers<N> {
+impl<const N: u32> TileBuffers<N> {
     /// Build a new root tiles buffer, which stores strata-packed tile lists
     fn new(
         device: &wgpu::Device,
-        render_size: TileRenderSize,
+        image_size: ImageSize,
     ) -> Result<Self, TileBuffersError> {
         // Allocate enough words to write all of the output tiles
         let tiles = FlexBuffer::new(
             device,
             format!("tiles_out{N}"),
-            Self::tiles_buf_size(render_size),
+            Self::tiles_buf_size(image_size),
         )
         .map_err(|err| TileBuffersError {
             buf: TileBufferName::Tiles,
             err,
         })?;
 
-        let values_buf_size = Self::values_buf_size(render_size);
+        let values_buf_size = Self::values_buf_size(image_size);
         let values =
             FlexBuffer::new(device, format!("tile{N}_values"), values_buf_size)
                 .map_err(|err| TileBuffersError {
@@ -817,23 +773,19 @@ impl<const N: usize> TileBuffers<N> {
         Ok(Self { tiles, values })
     }
 
-    fn tiles_buf_size(render_size: TileRenderSize) -> usize {
-        let nx = usize::try_from(render_size.nx()).unwrap();
-        let ny = usize::try_from(render_size.ny()).unwrap();
+    fn tiles_buf_size(image_size: ImageSize) -> usize {
+        let nx = usize::try_from(image_size.width().div_ceil(N)).unwrap();
+        let ny = usize::try_from(image_size.height().div_ceil(N)).unwrap();
         // wg_dispatch: [u32; 3] (unused)
         // count: u32,
         // tile_size: u32,
-        5 + nx
-            .checked_mul(ny)
-            .unwrap()
-            .checked_mul((64 / N) * (64 / N))
-            .unwrap()
+        5 + nx.checked_mul(ny).unwrap()
     }
 
-    fn values_buf_size(render_size: TileRenderSize) -> ImageSize {
+    fn values_buf_size(image_size: ImageSize) -> ImageSize {
         ImageSize::new(
-            render_size.nx().checked_mul(64 / N as u32).unwrap(),
-            render_size.ny().checked_mul(64 / N as u32).unwrap(),
+            image_size.width().div_ceil(N),
+            image_size.height().div_ceil(N),
         )
     }
 }
@@ -902,8 +854,6 @@ impl crate::Context for Context {
         encoder: &mut wgpu::CommandEncoder,
         staging: &mut wgpu::util::StagingBelt,
     ) -> Result<(), MissingVar> {
-        let render_size = TileRenderSize::from(buffers.image_size);
-
         // The WebGPU config type has a mat3x3f, but that type pads each row to
         // 16 bytes, so we'll just use a mat4x3 for simplicity
         let mat =
@@ -916,7 +866,6 @@ impl crate::Context for Context {
         let config = Config {
             mat: mat4.data.as_slice().try_into().unwrap(),
             axes: shape.axes(),
-            render_size: [render_size.width(), render_size.height()],
             tape_data_capacity: TAPE_DATA_CAPACITY.try_into().unwrap(),
             image_size: [
                 buffers.image_size.width(),
@@ -969,7 +918,7 @@ impl crate::Context for Context {
         self.root_ctx.run(
             buffers,
             shape.reg_count,
-            render_size,
+            buffers.image_size,
             &mut compute_pass,
         );
         self.tiles_ctx

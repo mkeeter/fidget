@@ -13,7 +13,7 @@ fn interval_root_main(
     let tile_corner = tile_corner_.xy;
 
     // Calculate render size in tile units
-    let size64 = config.render_size / TILE_SIZE;
+    let size64 = div_ceil_2u(config.image_size, TILE_SIZE);
 
     // Write our tile size to the output list
     if tile_corner.x == 0 && tile_corner.y == 0 {

@@ -3,13 +3,11 @@
 @group(2) @binding(2) var<storage, read> tile8_values: array<RawDistancePixel>;
 @group(2) @binding(3) var<storage, read_write> pixels: array<RawDistancePixel>;
 
-// Dispatched as an 2D workgroup across render_size pixels
+// Dispatched as an 2D workgroup across image_size pixels (rounded up)
 @compute @workgroup_size(8, 8)
 fn merge_main(
     @builtin(global_invocation_id) global_id: vec3u
 ) {
-    // the two `tiles` buffers are rounded up, but `pixels` is original size, so
-    // it's a tigher bound here.
     if global_id.x >= config.image_size.x ||
        global_id.y >= config.image_size.y
     {
@@ -17,11 +15,12 @@ fn merge_main(
     }
 
     // Precompute useful sizes
-    let size64 = config.render_size / 64;
-    let size8 = size64 * 8u;
+    let size64 = div_ceil_2u(config.image_size, 64);
+    let size8 = div_ceil_2u(config.image_size, 8);
 
     // Compute indices within tile data.  Note that the two tile buffers use
-    // render size, while pixels use image size.
+    // sizes rounded up to the nearest tile / subtile, while pixels use the
+    // true image size.
     let index64 = global_id.x / 64 + global_id.y / 64 * size64.x;
     let index8 = global_id.x / 8 + global_id.y / 8 * size8.x;
     let index1 = global_id.x + global_id.y * config.image_size.x;
