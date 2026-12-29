@@ -75,6 +75,9 @@ fn merge_main(
         for (var i=0u; i < 4u && all_present; i++) {
             for (var j=0u; j < 4u && all_present; j++) {
                 let pos = corner + vec2u(i, j);
+                if pos.x >= size4.x || pos.y >= size4.y {
+                    continue;
+                }
                 let index = pos.x + pos.y * size4.x;
                 let v = atomicLoad(&tile4_zmin[index]);
                 if v != 0 {
@@ -97,6 +100,9 @@ fn merge_main(
         for (var i=0u; i < 4u && all_present; i++) {
             for (var j=0u; j < 4u && all_present; j++) {
                 let pos = corner + vec2u(i, j);
+                if pos.x >= size16.x || pos.y >= size16.y {
+                    continue;
+                }
                 let index = pos.x + pos.y * size16.x;
                 let v = atomicLoad(&tile16_zmin[index]);
                 if v != 0 {
