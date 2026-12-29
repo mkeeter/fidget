@@ -1737,11 +1737,10 @@ impl crate::Context for Context {
                 .run(buffers, shape.reg_count, &mut compute_pass);
 
             // Merge filled tiles from large -> small, populating the heightmap
-            self.merge_ctx.run(workspace, buffers, &mut compute_pass);
+            self.merge_ctx.run(buffers, &mut compute_pass);
             self.normals_ctx
                 .run(buffers, shape.reg_count, &mut compute_pass);
-
-            self.clear_ctx.run(buffers, &mut compute_pass);
+            self.clear_ctx.run(workspace, buffers, &mut compute_pass);
         }
 
         // Submit the commands and wait for the GPU to complete
@@ -1851,9 +1850,15 @@ impl ClearContext {
         }
     }
 
-    fn run(&self, buffers: &Buffers, compute_pass: &mut wgpu::ComputePass) {
+    fn run(
+        &self,
+        workspace: &Workspace,
+        buffers: &Buffers,
+        compute_pass: &mut wgpu::ComputePass,
+    ) {
         compute_pass.set_pipeline(&self.pipeline);
         compute_pass.set_bind_group(2, &buffers.bind_groups.clear, &[]);
+        compute_pass.set_bind_group(3, &workspace.clear_bind_group, &[]);
         compute_pass.dispatch_workgroups(1, 1, 1);
     }
 }
@@ -1889,7 +1894,6 @@ impl MergeContext {
                     Some(&gpu.output_bind_group_layout), // config + tape
                     Some(&gpu.input_bind_group_layout),  // var values
                     Some(&bind_group_layout), // most of the tile buffers
-                    Some(&gpu.output_bind_group_layout), // zhist_buf
                 ],
                 immediate_size: 0u32,
             },
@@ -1920,15 +1924,9 @@ impl MergeContext {
         }
     }
 
-    fn run(
-        &self,
-        workspace: &Workspace,
-        buffers: &Buffers,
-        compute_pass: &mut wgpu::ComputePass,
-    ) {
+    fn run(&self, buffers: &Buffers, compute_pass: &mut wgpu::ComputePass) {
         compute_pass.set_pipeline(&self.pipeline);
         compute_pass.set_bind_group(2, &buffers.bind_groups.merge, &[]);
-        compute_pass.set_bind_group(3, &workspace.clear_bind_group, &[]);
         compute_pass.dispatch_workgroups(
             buffers.image_size.width().div_ceil(8),
             buffers.image_size.height().div_ceil(8),
@@ -1964,7 +1962,7 @@ impl ResetContext {
         buffers.voxels.clear(encoder);
         buffers.geom.clear(encoder);
 
-        // Clear the whole tile tape map (TODO is this needed?)
+        // Clear the whole tile tape map
         buffers.tile_tapes.clear(encoder);
 
         // tiles / sorted counters and z_hist are reset in clear shader
