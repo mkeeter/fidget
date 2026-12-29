@@ -20,7 +20,7 @@ fn sort_main(
     let subtile_size = subtiles_out.tile_size;
 
     // Calculate render size in tile units
-    let size = config.render_size / subtile_size;
+    let size = div_ceil_3u(config.image_size, subtile_size);
 
     // Read the tile and clear the filled bit
     let t = subtiles_out.active_tiles[index] & 0x7FFFFFFF;

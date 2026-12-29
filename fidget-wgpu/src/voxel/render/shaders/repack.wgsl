@@ -23,7 +23,7 @@ fn repack_main(
     }
 
     // Calculate render size in tile units
-    let size64 = config.render_size / 64;
+    let size64 = div_ceil_3u(config.image_size, 64);
 
     // Read the tile and clear the filled bit
     let t = tiles_out.active_tiles[index] & 0x7FFFFFFF;
@@ -66,11 +66,10 @@ fn next_multiple_of(a: u32, b: u32) -> u32 {
 ///
 /// This must be equivalent to `strata_size_bytes` in the Rust code
 fn strata_size_bytes() -> u32 {
-    let nx = config.render_size.x / 64u;
-    let ny = config.render_size.y / 64u;
+    let n = div_ceil_2u(config.image_size.xy, 64);
 
     // Each strata has a [vec3u, u32, u32] header, adding 4 words
-    let size_words = nx * ny + 5u;
+    let size_words = n.x * n.y + 5u;
     let size_bytes = size_words * 4u;
 
     // Snap to `min_storage_buffer_offset_alignment`

@@ -11,12 +11,6 @@ struct Config {
     /// Next empty position in `tape_data`
     tape_data_offset: atomic<u32>,
 
-    /// Render size, in voxels (always a multiple of 64)
-    render_size: vec3u,
-
-    /// Length of the `tape_data` array (in `u32` words)
-    tape_data_capacity: u32,
-
     /// Image size, in voxels
     image_size: vec3u,
 
@@ -24,6 +18,9 @@ struct Config {
     ///
     /// `tape_data_offset` should be reset to this value between strata
     root_tape_len: atomic<u32>,
+
+    /// Length of the `tape_data` array (in `u32` words)
+    tape_data_capacity: u32,
 
     /// Tape data, tightly packed per-tile (flexible array member)
     tape_data: array<TapeWord>,
@@ -51,7 +48,7 @@ struct Config {
 fn get_tape_offset_for_level(corner_pos: vec3u, level: u32) -> u32 {
     var offset = 0u; // current position in the buffer
 
-    let size64 = config.render_size / 64;
+    let size64 = div_ceil_3u(config.image_size, 64);
     if level == 64u {
         // 64^3 root tile tapes are densely packed
         let corner_pos64 = corner_pos / 64;
@@ -62,7 +59,7 @@ fn get_tape_offset_for_level(corner_pos: vec3u, level: u32) -> u32 {
     }
     offset += size64.x * size64.y * size64.z;
 
-    let size16 = config.render_size / 16;
+    let size16 = div_ceil_3u(config.image_size, 16);
     if level == 16u {
         let corner_pos16 = corner_pos / 16;
         return offset
@@ -72,7 +69,7 @@ fn get_tape_offset_for_level(corner_pos: vec3u, level: u32) -> u32 {
     }
     offset += size16.x * size16.y * 4;
 
-    let size4 = config.render_size / 4;
+    let size4 = div_ceil_3u(config.image_size, 4);
     if level == 4u {
         let corner_pos4 = corner_pos / 4;
         return offset

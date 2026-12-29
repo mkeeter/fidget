@@ -12,6 +12,12 @@
 - In Fidget bytecode, use byte 2 as the source register for the `OUTPUT` opcode,
   for consistency with other operations.  Previously, we used byte 1, which is
   the output **register**, rather than a source.
+- Changed `fidget-wgpu` internals to render directly at the specified image
+  size, rather than rounding up to 64x64(x64) tiles.  This should not be
+  user-visible, but matters if people are reusing shaders and shader fragments.
+- In `fidget-wgpu`, changed 3D image rendering to saturate when voxels are
+  touching the camera, to match the CPU renderer. Saturated voxels snap to the
+  image's depth (_not_ `depth - 1`) and have a normal of `[0, 0, 1]`.
 
 # 0.6.0
 In this release, there are two big changes:

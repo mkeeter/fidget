@@ -20,9 +20,18 @@ fn normals_main(
     }
 
     // If this pixel hasn't yet been written in the heightmap, then return
-    let heightmap_index_xy = px + py * config.render_size.x;
+    let heightmap_index_xy = px + py * config.image_size.x;
     let z = image_heightmap[heightmap_index_xy];
     if z == 0u {
+        return;
+    }
+
+    // Saturate pixels which are touching the screen
+    if z >= config.image_size.z - 1 {
+        image_out[pixel_index_xy] = GeometryPixel(
+            vec3f(0.0, 0.0, 1.0),
+            config.image_size.z
+        );
         return;
     }
 

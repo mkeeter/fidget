@@ -47,6 +47,10 @@ fn div_ceil_2u(lhs: vec2u, rhs: u32) -> vec2u {
     return (lhs + rhs - 1) / rhs;
 }
 
+fn div_ceil_3u(lhs: vec3u, rhs: u32) -> vec3u {
+    return (lhs + rhs - 1) / rhs;
+}
+
 fn div_euclid(lhs: f32, rhs: f32) -> f32 {
     let q = trunc(lhs / rhs);
     if lhs % rhs < 0.0 {
