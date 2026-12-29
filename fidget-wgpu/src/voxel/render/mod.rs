@@ -1775,6 +1775,7 @@ impl Context {
         self.gpu.copy(&buffers.geom, out)?;
         let image = self.gpu.map_image(out);
 
+        /*
         // DEBUG ZONE
         let buf = self.gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("config"),
@@ -1807,6 +1808,7 @@ impl Context {
             println!("{cfg:?}");
         }
         buf.unmap();
+        */
 
         Ok(image.image())
     }
