@@ -22,6 +22,8 @@ struct Config {
     /// Length of the `tape_data` array (in `u32` words)
     tape_data_capacity: u32,
 
+    upmerge: array<u32, 4>,
+
     /// Tape data, tightly packed per-tile (flexible array member)
     tape_data: array<TapeWord>,
 }

@@ -28,13 +28,17 @@ fn merge_main(
     let index1 = global_id.x + global_id.y * config.image_size.x;
 
     // Merge larger tiles into the voxels image
-    var out = voxels[index1];
+    let prev = voxels[index1];
+    var out = prev;
     out = max(out, atomicLoad(&tile64_zmin[index64]));
     out = max(out, atomicLoad(&tile16_zmin[index16]));
     out = max(out, atomicLoad(&tile4_zmin[index4]));
 
     // Clamp to image z size and write to the heightmap
     voxels[index1] = min(out, config.image_size.z);
+    if out != prev {
+        config.upmerge[3] += 1;
+    }
 
     // Copying from high-res to low-res tiles is deliberately racey, because
     // it's to improve the odds of raymarching early-exit (but is not required
@@ -63,6 +67,10 @@ fn merge_main(
             }
         }
         if all_present {
+            let prev = atomicLoad(&tile4_zmin[index4]);
+            if prev != new_zmin {
+                config.upmerge[0] += 1;
+            }
             atomicMax(&tile4_zmin[index4], new_zmin);
         }
     }
@@ -88,6 +96,10 @@ fn merge_main(
             }
         }
         if all_present {
+            let prev = atomicLoad(&tile16_zmin[index16]);
+            if prev != new_zmin {
+                config.upmerge[1] += 1;
+            }
             atomicMax(&tile16_zmin[index16], new_zmin);
         }
     }
@@ -113,6 +125,10 @@ fn merge_main(
             }
         }
         if all_present {
+            let prev = atomicLoad(&tile16_zmin[index16]);
+            if prev != new_zmin {
+                config.upmerge[2] += 1;
+            }
             atomicMax(&tile64_zmin[index64], new_zmin);
         }
     }
