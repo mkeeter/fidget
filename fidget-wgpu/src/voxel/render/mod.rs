@@ -259,9 +259,6 @@ struct Config {
 
     /// Number of words in the trailing tape buffer
     tape_data_capacity: u32,
-
-    /// ha ha ha
-    upmerge: [u32; 4],
     // This is followed by a flexible array member containing tape data
 }
 
@@ -1069,9 +1066,7 @@ impl Workspace {
             size: (std::mem::size_of::<Config>()
                 + TAPE_DATA_CAPACITY * std::mem::size_of::<TapeWord>())
                 as u64,
-            usage: wgpu::BufferUsages::STORAGE
-                | wgpu::BufferUsages::COPY_DST
-                | wgpu::BufferUsages::COPY_SRC,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
 
@@ -1683,7 +1678,6 @@ impl crate::Context for Context {
             ],
             tape_data_offset: start_offset,
             root_tape_len: start_offset,
-            upmerge: [0; _],
         };
 
         // Write the config into the buffer through the StagingBelt
@@ -1774,41 +1768,6 @@ impl Context {
         self.submit(shape, settings, workspace, buffers)?;
         self.gpu.copy(&buffers.geom, out)?;
         let image = self.gpu.map_image(out);
-
-        /*
-        // DEBUG ZONE
-        let buf = self.gpu.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("config"),
-            size: std::mem::size_of::<Config>() as u64,
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-        let mut encoder = self.gpu.device.create_command_encoder(
-            &wgpu::CommandEncoderDescriptor {
-                label: Some("read_config"),
-            },
-        );
-        encoder.copy_buffer_to_buffer(
-            &workspace.config_buf,
-            0,
-            &buf,
-            0,
-            std::mem::size_of::<Config>() as u64,
-        );
-        self.gpu.queue.submit(Some(encoder.finish()));
-        {
-            let slice = buf.slice(0..buf.size());
-            slice.map_async(wgpu::MapMode::Read, |_| ());
-            self.gpu
-                .device
-                .poll(wgpu::PollType::wait_indefinitely())
-                .unwrap();
-            let s = slice.get_mapped_range().unwrap();
-            let cfg = Config::ref_from_bytes(&s).unwrap();
-            println!("{cfg:?}");
-        }
-        buf.unmap();
-        */
 
         Ok(image.image())
     }

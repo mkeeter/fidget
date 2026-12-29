@@ -28,27 +28,22 @@ fn merge_main(
     let index1 = global_id.x + global_id.y * config.image_size.x;
 
     // Merge larger tiles into the voxels image
-    let prev = voxels[index1];
-    var out = prev;
+    var out = voxels[index1];
     out = max(out, atomicLoad(&tile64_zmin[index64]));
     out = max(out, atomicLoad(&tile16_zmin[index16]));
     out = max(out, atomicLoad(&tile4_zmin[index4]));
 
     // Clamp to image z size and write to the heightmap
     voxels[index1] = min(out, config.image_size.z);
-    if out != prev {
-        config.upmerge[3] += 1;
-    }
 
     // Copying from high-res to low-res tiles is deliberately racey, because
     // it's to improve the odds of raymarching early-exit (but is not required
     // for correctness)
 
     // Copy from voxels to tile4_zmin
-    {
-        if global_id.x >= size4.x || global_id.y >= size4.y {
-            return;
-        }
+    if global_id.x >= size4.x || global_id.y >= size4.y {
+        return;
+    } else {
         var all_present = true;
         var new_zmin = 0xFFFFFFFu;
         let corner = global_id.xy;
@@ -71,19 +66,14 @@ fn merge_main(
         }
         if all_present {
             let index = global_id.x + global_id.y * size4.x;
-            let prev = atomicLoad(&tile4_zmin[index]);
-            if prev != new_zmin {
-                config.upmerge[0] += 1;
-            }
             atomicMax(&tile4_zmin[index], new_zmin);
         }
     }
 
     // Copy from tile4_zmin to tile16_zmin
-    {
-        if global_id.x >= size16.x || global_id.y >= size16.y {
-            return;
-        }
+    if global_id.x >= size16.x || global_id.y >= size16.y {
+        return;
+    } else {
         var all_present = true;
         var new_zmin = 0xFFFFFFFu;
         for (var i=0u; i < 4u && all_present; i++) {
@@ -103,19 +93,14 @@ fn merge_main(
         }
         if all_present {
             let index = global_id.x + global_id.y * size16.x;
-            let prev = atomicLoad(&tile16_zmin[index]);
-            if prev != new_zmin {
-                config.upmerge[1] += 1;
-            }
             atomicMax(&tile16_zmin[index], new_zmin);
         }
     }
 
     // Copy from tile16_zmin to tile64_zmin
-    {
-        if global_id.x >= size64.x || global_id.y >= size64.y {
-            return;
-        }
+    if global_id.x >= size64.x || global_id.y >= size64.y {
+        return;
+    } else {
         var all_present = true;
         var new_zmin = 0xFFFFFFFu;
         for (var i=0u; i < 4u && all_present; i++) {
@@ -135,10 +120,6 @@ fn merge_main(
         }
         if all_present {
             let index = global_id.x + global_id.y * size64.x;
-            let prev = atomicLoad(&tile64_zmin[index]);
-            if prev != new_zmin {
-                config.upmerge[2] += 1;
-            }
             atomicMax(&tile64_zmin[index], new_zmin);
         }
     }
