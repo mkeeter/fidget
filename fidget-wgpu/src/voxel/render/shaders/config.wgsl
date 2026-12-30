@@ -36,14 +36,6 @@ struct Config {
 /// This bind group is owned by the shape object
 @group(1) @binding(0) var<storage, read> var_values: array<f32>;
 
-/// Map from tile to tape index
-///
-/// See the comment in the computation of `tile_tape_words` for details on how
-/// this buffer is packed.
-///
-/// Note that this is in bind group 2, which is owned by the buffers object
-@group(2) @binding(0) var<storage, read_write> tile_tape: array<u32>;
-
 /// For a given position and recursion level, return the offset into `tile_tape`
 fn get_tape_offset_for_level(corner_pos: vec3u, level: u32) -> u32 {
     var offset = 0u; // current position in the buffer

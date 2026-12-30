@@ -4,6 +4,7 @@
 // from `tape_interpreter.wgsl`
 
 /// Per-state IO bindings.  These are all owned by the buffers object
+@group(2) @binding(0) var<storage, read_write> tile_tape: array<u32>;
 @group(2) @binding(1) var<storage, read> tiles_in: TileListInput;
 @group(2) @binding(2) var<storage, read> tile_zmin: array<u32>;
 

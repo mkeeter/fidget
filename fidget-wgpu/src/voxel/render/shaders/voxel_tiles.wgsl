@@ -1,4 +1,5 @@
 // VM interpreter for floating-point values, using voxel tiles
+@group(2) @binding(0) var<storage, read> tile_tape: array<u32>;
 @group(2) @binding(1) var<storage, read> tiles_in: TileListInput;
 @group(2) @binding(2) var<storage, read> tile4_zmin: array<u32>;
 
