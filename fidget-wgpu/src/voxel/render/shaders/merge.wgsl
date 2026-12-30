@@ -4,7 +4,7 @@
 @group(2) @binding(3) var<storage, read_write> tile4_zmin: array<atomic<u32>>;
 @group(2) @binding(4) var<storage, read> voxels: array<u32>;
 
-// Dispatched as an 2D workgroup across `image_size.div_ceil(8)` pixels
+// Dispatched as an 2D workgroup across `image_size / 4 / 8` pixels (rounded up)
 @compute @workgroup_size(8, 8)
 fn merge_main(
     @builtin(global_invocation_id) global_id: vec3u

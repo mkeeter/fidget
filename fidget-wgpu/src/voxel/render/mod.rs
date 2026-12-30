@@ -1929,8 +1929,8 @@ impl MergeContext {
         compute_pass.set_pipeline(&self.pipeline);
         compute_pass.set_bind_group(2, &buffers.bind_groups.merge, &[]);
         compute_pass.dispatch_workgroups(
-            buffers.image_size.width().div_ceil(8),
-            buffers.image_size.height().div_ceil(8),
+            buffers.image_size.width().div_ceil(4).div_ceil(8),
+            buffers.image_size.height().div_ceil(4).div_ceil(8),
             1,
         );
     }
