@@ -454,10 +454,9 @@ impl RepackContext {
             &wgpu::BindGroupLayoutDescriptor {
                 label: Some("repack"),
                 entries: &[
-                    buffer_rw(0), // tile tapes
-                    buffer_ro(1), // tiles_out
-                    buffer_ro(2), // tile64_zmin
-                    buffer_rw(3), // strata_tiles
+                    buffer_ro(0), // tiles_out
+                    buffer_ro(1), // tile64_zmin
+                    buffer_rw(2), // strata_tiles
                 ],
             },
         );
@@ -599,9 +598,8 @@ impl IntervalContext {
             &wgpu::BindGroupLayoutDescriptor {
                 label: Some("sort bind group layout"),
                 entries: &[
-                    buffer_rw(0), // tile tapes
-                    buffer_ro(1), // subtiles_out
-                    buffer_rw(2), // z_hist
+                    buffer_ro(0), // subtiles_out
+                    buffer_rw(1), // z_hist
                 ],
             },
         );
@@ -708,7 +706,7 @@ impl VoxelContext {
             &wgpu::BindGroupLayoutDescriptor {
                 label: Some("voxel bind group layout"),
                 entries: &[
-                    buffer_rw(0), // tile_tapes
+                    buffer_ro(0), // tile_tapes
                     buffer_ro(1), // tiles4_in
                     buffer_ro(2), // tile4_zmin
                     buffer_rw(3), // result
@@ -787,7 +785,7 @@ impl NormalsContext {
             &wgpu::BindGroupLayoutDescriptor {
                 label: Some("normals bind group layout"),
                 entries: &[
-                    buffer_rw(0), // tile_tapes
+                    buffer_ro(0), // tile_tapes
                     buffer_ro(1), // image_heightmap
                     buffer_rw(2), // image_out
                 ],
@@ -1275,22 +1273,18 @@ impl Buffers {
                 entries: &[
                     wgpu::BindGroupEntry {
                         binding: 0,
-                        resource: tile_tapes.bind_active(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
                         resource: tile64.zmin.bind_active(),
                     },
                     wgpu::BindGroupEntry {
-                        binding: 2,
+                        binding: 1,
                         resource: tile16.zmin.bind_active(),
                     },
                     wgpu::BindGroupEntry {
-                        binding: 3,
+                        binding: 2,
                         resource: tile4.zmin.bind_active(),
                     },
                     wgpu::BindGroupEntry {
-                        binding: 4,
+                        binding: 3,
                         resource: voxels.bind_active(),
                     },
                 ],
@@ -1320,18 +1314,14 @@ impl Buffers {
                 entries: &[
                     wgpu::BindGroupEntry {
                         binding: 0,
-                        resource: tile_tapes.bind_active(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
                         resource: tile64.tiles.bind_active(),
                     },
                     wgpu::BindGroupEntry {
-                        binding: 2,
+                        binding: 1,
                         resource: tile64.zmax.bind_active(),
                     },
                     wgpu::BindGroupEntry {
-                        binding: 3,
+                        binding: 2,
                         resource: tile64.strata.bind_active(),
                     },
                 ],
@@ -1444,14 +1434,10 @@ impl Buffers {
                 entries: &[
                     wgpu::BindGroupEntry {
                         binding: 0,
-                        resource: tile_tapes.bind_active(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
                         resource: tile16.tiles.bind_active(),
                     },
                     wgpu::BindGroupEntry {
-                        binding: 2,
+                        binding: 1,
                         resource: tile16.sorted.bind_active(),
                     },
                 ],
@@ -1462,14 +1448,10 @@ impl Buffers {
                 entries: &[
                     wgpu::BindGroupEntry {
                         binding: 0,
-                        resource: tile_tapes.bind_active(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
                         resource: tile4.tiles.bind_active(),
                     },
                     wgpu::BindGroupEntry {
-                        binding: 2,
+                        binding: 1,
                         resource: tile4.sorted.bind_active(),
                     },
                 ],
@@ -1481,10 +1463,6 @@ impl Buffers {
                 entries: &[
                     wgpu::BindGroupEntry {
                         binding: 0,
-                        resource: tile_tapes.bind_active(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
                         resource: tile16
                             .tiles
                             .data()
@@ -1493,7 +1471,7 @@ impl Buffers {
                             .unwrap(),
                     },
                     wgpu::BindGroupEntry {
-                        binding: 2,
+                        binding: 1,
                         resource: tile16
                             .sorted
                             .data()
@@ -1502,7 +1480,7 @@ impl Buffers {
                             .unwrap(),
                     },
                     wgpu::BindGroupEntry {
-                        binding: 3,
+                        binding: 2,
                         resource: tile4
                             .tiles
                             .data()
@@ -1511,7 +1489,7 @@ impl Buffers {
                             .unwrap(),
                     },
                     wgpu::BindGroupEntry {
-                        binding: 4,
+                        binding: 3,
                         resource: tile4
                             .sorted
                             .data()
@@ -1802,11 +1780,10 @@ impl ClearContext {
             &wgpu::BindGroupLayoutDescriptor {
                 label: Some("clear bind group layout"),
                 entries: &[
-                    buffer_rw(0), // tile_tapes
-                    buffer_rw(1), // tile16_count
-                    buffer_rw(2), // tile16_sort
-                    buffer_rw(3), // tile4_count
-                    buffer_rw(4), // tile4_sort
+                    buffer_rw(0), // tile16_count
+                    buffer_rw(1), // tile16_sort
+                    buffer_rw(2), // tile4_count
+                    buffer_rw(3), // tile4_sort
                 ],
             },
         );
@@ -1878,11 +1855,10 @@ impl MergeContext {
             &wgpu::BindGroupLayoutDescriptor {
                 label: Some("merge bind group layout"),
                 entries: &[
-                    buffer_rw(0), // tile_tapes
-                    buffer_rw(1), // tile64_zmin
-                    buffer_rw(2), // tile16_zmin
-                    buffer_rw(3), // tile4_zmin
-                    buffer_rw(4), // voxels
+                    buffer_rw(0), // tile64_zmin
+                    buffer_rw(1), // tile16_zmin
+                    buffer_rw(2), // tile4_zmin
+                    buffer_rw(3), // voxels
                 ],
             },
         );
