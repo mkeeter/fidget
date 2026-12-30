@@ -147,7 +147,9 @@ jobs:
   test:
     strategy:
       matrix:
-        os: ["ubuntu-latest", "macos-latest", "windows-latest"]
+        # "macos-latest" is disabled due to unreliability, see
+        # https://github.com/orgs/community/discussions/211885
+        os: ["ubuntu-latest", "windows-latest"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -167,12 +169,29 @@ jobs:
     - name: Run doc tests
       run: cargo test --verbose --doc
 
+  # This would normally be a matrix item in `test`, but we need a separate
+  # non-gating test due to macOS runner unreliability
+  test-macos:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@v6
+    - uses: taiki-e/install-action@nextest
+    - uses: ./.github/actions/rust-cache
+      with:
+        cache-key: test
+    - name: Run crate tests
+      run: cargo nextest run --verbose --cargo-verbose --retries 2
+    - name: Run doc tests
+      run: cargo test --verbose --doc
+
   finish:
     name: CI finished
     runs-on: ubuntu-slim
     permissions: {}
     needs:
-      - check-aarch64
+      # `check-aarch64` is not gating due to unreliability; see
+      # https://github.com/orgs/community/discussions/211885
       - check-x86_64
       - check-wasm
       - check-docs
