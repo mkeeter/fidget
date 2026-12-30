@@ -104,7 +104,6 @@ mod shaders {
     pub const SORT: &str = include_str!("shaders/sort.wgsl");
     pub const INTERVAL_ROOT: &str = include_str!("shaders/interval_root.wgsl");
     pub const CLEAR: &str = include_str!("shaders/clear.wgsl");
-    pub const MERGE: &str = include_str!("shaders/merge.wgsl");
     pub const NORMALS: &str = include_str!("shaders/normals.wgsl");
 }
 
@@ -338,11 +337,6 @@ fn normals_shader(reg_count: u8) -> String {
     shader_code += crate::shaders::TAPE_INTERPRETER;
     shader_code += crate::shaders::DUMMY_STACK;
     shader_code
-}
-
-/// Returns a shader for merging images
-fn merge_shader() -> String {
-    shaders::MERGE.to_owned() + shaders::CONFIG + crate::shaders::COMMON
 }
 
 /// Returns a shader for clearing counters in between strata passes
@@ -786,8 +780,11 @@ impl NormalsContext {
                 label: Some("normals bind group layout"),
                 entries: &[
                     buffer_ro(0), // tile_tapes
-                    buffer_ro(1), // image_heightmap
-                    buffer_rw(2), // image_out
+                    buffer_rw(1), // tile64_zmin
+                    buffer_rw(2), // tile16_zmin
+                    buffer_rw(3), // tile4_zmin
+                    buffer_rw(4), // voxels
+                    buffer_rw(5), // image_out
                 ],
             },
         );
@@ -855,7 +852,6 @@ pub struct Context {
     interval_ctx: IntervalContext,
     voxel_ctx: VoxelContext,
     normals_ctx: NormalsContext,
-    merge_ctx: MergeContext,
     reset_ctx: ResetContext,
     clear_ctx: ClearContext,
 }
@@ -1176,7 +1172,6 @@ pub struct Buffers {
 /// These bind groups only use buffers from [`Buffers`], and are always bound to
 /// position 2 in the shaders.
 struct BindGroups {
-    merge: wgpu::BindGroup,
     root: wgpu::BindGroup,
     repack: wgpu::BindGroup,
     interval16: wgpu::BindGroup,
@@ -1267,29 +1262,6 @@ impl Buffers {
         let strata_bytes =
             u64::try_from(strata_size_bytes(image_size.into())).unwrap();
         let bind_groups = {
-            let merge = device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("merge bind group"),
-                layout: &ctx.merge_ctx.bind_group_layout,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: tile64.zmin.bind_active(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: tile16.zmin.bind_active(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: tile4.zmin.bind_active(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 3,
-                        resource: voxels.bind_active(),
-                    },
-                ],
-            });
-
             let root = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("interval root bind group"),
                 layout: &ctx.root_ctx.bind_group_layout,
@@ -1420,10 +1392,22 @@ impl Buffers {
                         },
                         wgpu::BindGroupEntry {
                             binding: 1,
-                            resource: voxels.bind_active(),
+                            resource: tile64.zmin.bind_active(),
                         },
                         wgpu::BindGroupEntry {
                             binding: 2,
+                            resource: tile16.zmin.bind_active(),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 3,
+                            resource: tile4.zmin.bind_active(),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 4,
+                            resource: voxels.bind_active(),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 5,
                             resource: geom.bind_active(),
                         },
                     ],
@@ -1510,7 +1494,6 @@ impl Buffers {
             });
 
             BindGroups {
-                merge,
                 root,
                 repack,
                 interval16,
@@ -1609,7 +1592,6 @@ impl crate::Context for Context {
         let interval_ctx = IntervalContext::new(gpu);
         let voxel_ctx = VoxelContext::new(gpu);
         let normals_ctx = NormalsContext::new(gpu);
-        let merge_ctx = MergeContext::new(gpu);
         let clear_ctx = ClearContext::new(gpu);
         let reset_ctx = ResetContext;
 
@@ -1620,7 +1602,6 @@ impl crate::Context for Context {
             interval_ctx,
             voxel_ctx,
             normals_ctx,
-            merge_ctx,
             reset_ctx,
             clear_ctx,
         }
@@ -1715,7 +1696,7 @@ impl crate::Context for Context {
                 .run(buffers, shape.reg_count, &mut compute_pass);
 
             // Merge filled tiles from large -> small, populating the heightmap
-            self.merge_ctx.run(buffers, &mut compute_pass);
+            //self.merge_ctx.run(buffers, &mut compute_pass);
             self.normals_ctx
                 .run(buffers, shape.reg_count, &mut compute_pass);
             self.clear_ctx.run(workspace, buffers, &mut compute_pass);
@@ -1841,77 +1822,6 @@ impl ClearContext {
     }
 }
 
-struct MergeContext {
-    bind_group_layout: wgpu::BindGroupLayout,
-    pipeline: wgpu::ComputePipeline,
-}
-
-impl MergeContext {
-    fn new(gpu: &Gpu) -> Self {
-        let shader_code = merge_shader();
-
-        // Create bind group layout and bind group
-        let bind_group_layout = gpu.device.create_bind_group_layout(
-            &wgpu::BindGroupLayoutDescriptor {
-                label: Some("merge bind group layout"),
-                entries: &[
-                    buffer_rw(0), // tile64_zmin
-                    buffer_rw(1), // tile16_zmin
-                    buffer_rw(2), // tile4_zmin
-                    buffer_rw(3), // voxels
-                ],
-            },
-        );
-
-        // Create the compute pipeline
-        let pipeline_layout = gpu.device.create_pipeline_layout(
-            &wgpu::PipelineLayoutDescriptor {
-                label: Some("merge pipeline layout"),
-                bind_group_layouts: &[
-                    Some(&gpu.output_bind_group_layout), // config + tape
-                    Some(&gpu.input_bind_group_layout),  // var values
-                    Some(&bind_group_layout), // most of the tile buffers
-                ],
-                immediate_size: 0u32,
-            },
-        );
-
-        // Compile the shader
-        let shader_module =
-            gpu.device
-                .create_shader_module(wgpu::ShaderModuleDescriptor {
-                    label: Some("merge shader module"),
-                    source: wgpu::ShaderSource::Wgsl(shader_code.into()),
-                });
-
-        let pipeline = gpu.device.create_compute_pipeline(
-            &wgpu::ComputePipelineDescriptor {
-                label: Some("merge"),
-                layout: Some(&pipeline_layout),
-                module: &shader_module,
-                entry_point: Some("merge_main"),
-                compilation_options: Default::default(),
-                cache: None,
-            },
-        );
-
-        Self {
-            pipeline,
-            bind_group_layout,
-        }
-    }
-
-    fn run(&self, buffers: &Buffers, compute_pass: &mut wgpu::ComputePass) {
-        compute_pass.set_pipeline(&self.pipeline);
-        compute_pass.set_bind_group(2, &buffers.bind_groups.merge, &[]);
-        compute_pass.dispatch_workgroups(
-            buffers.image_size.width().div_ceil(8),
-            buffers.image_size.height().div_ceil(8),
-            1,
-        );
-    }
-}
-
 struct ResetContext;
 
 impl ResetContext {
@@ -1981,11 +1891,6 @@ mod test {
     }
 
     #[test]
-    fn compile_merge_shader() {
-        crate::compile_shader(&merge_shader(), "merge");
-    }
-
-    #[test]
     fn compile_clear_shader() {
         crate::compile_shader(&clear_shader(), "clear");
     }
@@ -1993,6 +1898,6 @@ mod test {
     #[test]
     fn voxel_config_layout() {
         // Pick any shader, since `struct Config` is in the common text
-        crate::test::compare_struct_layout::<Config>(&merge_shader(), "Config");
+        crate::test::compare_struct_layout::<Config>(&clear_shader(), "Config");
     }
 }
