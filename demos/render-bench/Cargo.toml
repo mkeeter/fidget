@@ -1,0 +1,22 @@
+[package]
+name = "fidget-render-bench"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+env_logger.workspace = true
+image.workspace = true
+log.workspace = true
+nalgebra.workspace = true
+pollster.workspace = true
+
+fidget = { workspace = true, default-features = true }
+workspace-hack.workspace = true
+
+[[bin]]
+name = "fidget-render-bench"
+test = false
+doctest = false
