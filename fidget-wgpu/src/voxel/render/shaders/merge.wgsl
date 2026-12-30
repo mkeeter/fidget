@@ -41,13 +41,15 @@ fn merge_main(
     // for correctness)
 
     // Copy from voxels to tile4_zmin
-    if (global_id.x % 4) == 0 && (global_id.y % 4) == 0 {
+    if global_id.x >= size4.x || global_id.y >= size4.y {
+        return;
+    } else {
         var all_present = true;
         var new_zmin = 0xFFFFFFFu;
         let corner = global_id.xy;
         for (var i=0u; i < 4u && all_present; i++) {
             for (var j=0u; j < 4u && all_present; j++) {
-                let pos = corner + vec2u(i, j);
+                let pos = global_id.xy * 4 + vec2u(i, j);
                 if pos.x >= config.image_size.x ||
                    pos.y >= config.image_size.y
                 {
@@ -63,18 +65,20 @@ fn merge_main(
             }
         }
         if all_present {
-            atomicMax(&tile4_zmin[index4], new_zmin);
+            let index = global_id.x + global_id.y * size4.x;
+            atomicMax(&tile4_zmin[index], new_zmin);
         }
     }
 
     // Copy from tile4_zmin to tile16_zmin
-    if (global_id.x % 16) == 0 && (global_id.y % 16) == 0 {
+    if global_id.x >= size16.x || global_id.y >= size16.y {
+        return;
+    } else {
         var all_present = true;
         var new_zmin = 0xFFFFFFFu;
-        let corner = global_id.xy / 4;
         for (var i=0u; i < 4u && all_present; i++) {
             for (var j=0u; j < 4u && all_present; j++) {
-                let pos = corner + vec2u(i, j);
+                let pos = global_id.xy * 4 + vec2u(i, j);
                 if pos.x >= size4.x || pos.y >= size4.y {
                     continue;
                 }
@@ -88,18 +92,20 @@ fn merge_main(
             }
         }
         if all_present {
-            atomicMax(&tile16_zmin[index16], new_zmin);
+            let index = global_id.x + global_id.y * size16.x;
+            atomicMax(&tile16_zmin[index], new_zmin);
         }
     }
 
     // Copy from tile16_zmin to tile64_zmin
-    if (global_id.x % 64) == 0 && (global_id.y % 64) == 0 {
+    if global_id.x >= size64.x || global_id.y >= size64.y {
+        return;
+    } else {
         var all_present = true;
         var new_zmin = 0xFFFFFFFu;
-        let corner = global_id.xy / 16;
         for (var i=0u; i < 4u && all_present; i++) {
             for (var j=0u; j < 4u && all_present; j++) {
-                let pos = corner + vec2u(i, j);
+                let pos = global_id.xy * 4 + vec2u(i, j);
                 if pos.x >= size16.x || pos.y >= size16.y {
                     continue;
                 }
@@ -113,7 +119,8 @@ fn merge_main(
             }
         }
         if all_present {
-            atomicMax(&tile64_zmin[index64], new_zmin);
+            let index = global_id.x + global_id.y * size64.x;
+            atomicMax(&tile64_zmin[index], new_zmin);
         }
     }
 }

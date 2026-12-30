@@ -1768,6 +1768,7 @@ impl Context {
         self.submit(shape, settings, workspace, buffers)?;
         self.gpu.copy(&buffers.geom, out)?;
         let image = self.gpu.map_image(out);
+
         Ok(image.image())
     }
 
