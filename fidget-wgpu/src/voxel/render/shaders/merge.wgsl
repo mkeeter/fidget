@@ -2,14 +2,14 @@
 @group(2) @binding(1) var<storage, read_write> tile64_zmin: array<atomic<u32>>;
 @group(2) @binding(2) var<storage, read_write> tile16_zmin: array<atomic<u32>>;
 @group(2) @binding(3) var<storage, read_write> tile4_zmin: array<atomic<u32>>;
-@group(2) @binding(4) var<storage, read_write> voxels: array<u32>;
+@group(2) @binding(4) var<storage, read> voxels: array<u32>;
 
 // Dispatched as an 2D workgroup across `image_size.div_ceil(8)` pixels
 @compute @workgroup_size(8, 8)
 fn merge_main(
     @builtin(global_invocation_id) global_id: vec3u
 ) {
-    // Clamp to render size (which is always >= image size)
+    // Clamp to image size
     if global_id.x >= config.image_size.x ||
        global_id.y >= config.image_size.y
     {
@@ -21,24 +21,10 @@ fn merge_main(
     let size16 = div_ceil_3u(config.image_size, 16);
     let size4 = div_ceil_3u(config.image_size, 4);
 
-    // Compute indices within tile data (using render size bounds)
-    let index64 = global_id.x / 64 + global_id.y / 64 * size64.x;
-    let index16 = global_id.x / 16 + global_id.y / 16 * size16.x;
-    let index4 = global_id.x / 4 + global_id.y / 4 * size4.x;
-    let index1 = global_id.x + global_id.y * config.image_size.x;
-
-    // Merge larger tiles into the voxels image
-    var out = voxels[index1];
-    out = max(out, atomicLoad(&tile64_zmin[index64]));
-    out = max(out, atomicLoad(&tile16_zmin[index16]));
-    out = max(out, atomicLoad(&tile4_zmin[index4]));
-
-    // Clamp to image z size and write to the heightmap
-    voxels[index1] = min(out, config.image_size.z);
-
-    // Copying from high-res to low-res tiles is deliberately racey, because
-    // it's to improve the odds of raymarching early-exit (but is not required
-    // for correctness)
+    // Copying from high-res to low-res tiles is deliberately racey, e.g. the
+    // tile4 -> tile16 pass may be running while the voxel -> tile4 is still
+    // processing relevant tiles.  This is fine, because the goal is to improve
+    // the odds of raymarching early-exit; it's not required for correctness.
 
     // Copy from voxels to tile4_zmin
     if global_id.x >= size4.x || global_id.y >= size4.y {

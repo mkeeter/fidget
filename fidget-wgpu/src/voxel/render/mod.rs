@@ -1882,7 +1882,7 @@ impl MergeContext {
                     buffer_rw(1), // tile64_zmin
                     buffer_rw(2), // tile16_zmin
                     buffer_rw(3), // tile4_zmin
-                    buffer_rw(4), // voxels
+                    buffer_ro(4), // voxels
                 ],
             },
         );
