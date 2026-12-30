@@ -40,7 +40,6 @@ zerocopy = { version = "0.8", default-features = false, features = ["derive", "s
 [build-dependencies]
 once_cell = { version = "1", default-features = false, features = ["portable-atomic", "std"] }
 proc-macro2 = { version = "1", features = ["span-locations"] }
-quote = { version = "1" }
 syn-7b89eefb6aaa9bf3 = { package = "syn", version = "3", features = ["full"] }
 syn-f595c2ba2a3f28df = { package = "syn", version = "2", features = ["extra-traits", "full"] }
 
@@ -76,6 +75,7 @@ libc = { version = "0.2" }
 memchr = { version = "2" }
 once_cell = { version = "1" }
 phf_shared = { version = "0.13", default-features = false, features = ["std"] }
+quote = { version = "1" }
 serde = { version = "1", features = ["alloc", "derive", "rc"] }
 serde_core = { version = "1", default-features = false, features = ["alloc", "rc", "result", "std"] }
 syn-7b89eefb6aaa9bf3 = { package = "syn", version = "3", default-features = false, features = ["extra-traits", "fold", "visit", "visit-mut"] }
@@ -133,6 +133,7 @@ libc = { version = "0.2" }
 memchr = { version = "2" }
 once_cell = { version = "1" }
 phf_shared = { version = "0.13", default-features = false, features = ["std"] }
+quote = { version = "1" }
 serde = { version = "1", features = ["alloc", "derive", "rc"] }
 serde_core = { version = "1", default-features = false, features = ["alloc", "rc", "result", "std"] }
 syn-7b89eefb6aaa9bf3 = { package = "syn", version = "3", default-features = false, features = ["extra-traits", "fold", "visit", "visit-mut"] }
