@@ -767,12 +767,9 @@ fn run_mesh<F: fidget::eval::Function + fidget::render::RenderHints>(
 
     let threads = match settings.threads {
         Some(n) if n.get() == 1 => None,
-        Some(n) => Some(fidget::render::ThreadPool::Custom(
-            rayon::ThreadPoolBuilder::new()
-                .num_threads(n.get())
-                .build()
-                .unwrap(),
-        )),
+        Some(n) => {
+            Some(fidget::render::ThreadPool::with_thread_count(n).unwrap())
+        }
         None => Some(fidget::render::ThreadPool::Global),
     };
     let threads = threads.as_ref();
@@ -879,12 +876,9 @@ fn main() -> Result<()> {
 
             let threads = match settings.threads {
                 Some(n) if n.get() == 1 => None,
-                Some(n) => Some(fidget::render::ThreadPool::Custom(
-                    rayon::ThreadPoolBuilder::new()
-                        .num_threads(n.get())
-                        .build()
-                        .unwrap(),
-                )),
+                Some(n) => Some(
+                    fidget::render::ThreadPool::with_thread_count(n).unwrap(),
+                ),
                 None => Some(fidget::render::ThreadPool::Global),
             };
 
@@ -1003,12 +997,9 @@ fn main() -> Result<()> {
 
             let threads = match settings.threads {
                 Some(n) if n.get() == 1 => None,
-                Some(n) => Some(fidget::render::ThreadPool::Custom(
-                    rayon::ThreadPoolBuilder::new()
-                        .num_threads(n.get())
-                        .build()
-                        .unwrap(),
-                )),
+                Some(n) => Some(
+                    fidget::render::ThreadPool::with_thread_count(n).unwrap(),
+                ),
                 None => Some(fidget::render::ThreadPool::Global),
             };
 

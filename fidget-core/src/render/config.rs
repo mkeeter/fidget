@@ -7,7 +7,8 @@ use std::sync::{
 /// Thread pool to use for multithreaded rendering
 ///
 /// Most users will use the global Rayon pool, but it's possible to provide your
-/// own as well.
+/// own as well.  [`ThreadPool::with_thread_count`] can be used to construct a
+/// `Custom` thread pool, or the user can do the `rayon` wrangling themself.
 pub enum ThreadPool {
     /// User-provided pool
     Custom(rayon::ThreadPool),
@@ -15,7 +16,22 @@ pub enum ThreadPool {
     Global,
 }
 
+/// Error type returned when constructing a thread pool
+#[derive(Debug, thiserror::Error)]
+#[error(transparent)]
+pub struct ThreadPoolError(#[from] pub rayon::ThreadPoolBuildError);
+
 impl ThreadPool {
+    /// Builds a new `Custom` thread pool with the given thread count
+    pub fn with_thread_count(
+        n: std::num::NonZeroUsize,
+    ) -> Result<Self, ThreadPoolError> {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(n.get())
+            .build()
+            .map_err(ThreadPoolError::from)?;
+        Ok(Self::Custom(pool))
+    }
     /// Runs a function across the thread pool
     pub fn run<F: FnOnce() -> V + Send, V: Send>(&self, f: F) -> V {
         match self {
