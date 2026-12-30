@@ -1585,12 +1585,9 @@ dependencies = [
  "image",
  "log",
  "nalgebra",
- "ordered-float",
  "pollster",
- "rayon",
  "rhai",
  "strum",
- "wgpu",
  "workspace-hack",
  "zerocopy",
 ]

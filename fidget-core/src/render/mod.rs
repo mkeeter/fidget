@@ -7,7 +7,7 @@ use crate::{
 mod config;
 mod region;
 
-pub use config::{CancelToken, ThreadPool};
+pub use config::{CancelToken, ThreadPool, ThreadPoolError};
 pub use region::{ImageSize, RegionSize, VoxelSize};
 
 /// A `RenderHandle` contains lazily-populated tapes for rendering

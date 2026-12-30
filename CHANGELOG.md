@@ -18,6 +18,8 @@
 - In `fidget-wgpu`, changed 3D image rendering to saturate when voxels are
   touching the camera, to match the CPU renderer. Saturated voxels snap to the
   image's depth (_not_ `depth - 1`) and have a normal of `[0, 0, 1]`.
+- Add `fidget::render::ThreadPool::with_thread_count` constructor, which lets
+  users avoid an explicit `rayon` dependency
 
 # 0.6.0
 In this release, there are two big changes:
