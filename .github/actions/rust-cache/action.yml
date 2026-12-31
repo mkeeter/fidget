@@ -20,7 +20,7 @@ runs:
           ~/.cargo/git/db/
           target/
           demos/web-editor/crate/target
-        key: ${{ runner.os }}-${{ inputs.cache-key }}-${{ hashFiles('**/Cargo.lock') }}
+        key: ${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache-key }}-${{ hashFiles('**/Cargo.lock') }}
         restore-keys: |
-          ${{ runner.os }}-${{ inputs.cache-key }}-
-          ${{ runner.os }}-
+          ${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache-key }}-
+          ${{ runner.os }}-${{ runner.arch }}-
