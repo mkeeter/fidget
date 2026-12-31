@@ -20,6 +20,10 @@
   image's depth (_not_ `depth - 1`) and have a normal of `[0, 0, 1]`.
 - Add `fidget::render::ThreadPool::with_thread_count` constructor, which lets
   users avoid an explicit `rayon` dependency
+- Fix an incorrect cache flush when using the JIT on Windows 11 ARM.
+- Fix incorrect calculation of `icache_line_size` and `dcache_line_size` on
+  Linux ARM targets
+- Add `windows-11-arm` and `ubuntu-26.06-arm` to platforms tested in CI
 
 # 0.6.0
 In this release, there are two big changes:

@@ -86,7 +86,7 @@ impl Mmap {
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "windows"))]
+#[cfg(target_os = "linux")]
 impl Mmap {
     #[cfg(target_arch = "aarch64")]
     fn flush_cache(&self, size: usize) {
@@ -100,8 +100,8 @@ impl Mmap {
                 tmp = out(reg) cache_type,
             );
         }
-        let icache_line_size = (cache_type & 0xF) << 4;
-        let dcache_line_size = ((cache_type >> 16) & 0xF) << 4;
+        let icache_line_size = 4 << (cache_type & 0xF);
+        let dcache_line_size = 4 << ((cache_type >> 16) & 0xF);
 
         let mut addr = self.as_ptr() as usize & !(dcache_line_size - 1);
         let end = self.as_ptr() as usize + size;
@@ -131,6 +131,32 @@ impl Mmap {
         unsafe {
             asm!("dsb ish", "isb");
         }
+    }
+
+    #[cfg(not(target_arch = "aarch64"))]
+    fn flush_cache(&self, _size: usize) {
+        // Nothing to do here
+    }
+}
+
+#[cfg(target_os = "windows")]
+impl Mmap {
+    #[cfg(target_arch = "aarch64")]
+    /// Invalidates the instruction cache for the first `size` bytes
+    fn flush_cache(&self, size: usize) {
+        use windows::Win32::System::{
+            Diagnostics::Debug::FlushInstructionCache,
+            Threading::GetCurrentProcess,
+        };
+        // SAFETY: `ptr..ptr + size` lies within our allocation
+        unsafe {
+            FlushInstructionCache(
+                GetCurrentProcess(),
+                Some(self.ptr.cast_const()),
+                size,
+            )
+        }
+        .expect("FlushInstructionCache failed");
     }
 
     #[cfg(not(target_arch = "aarch64"))]
