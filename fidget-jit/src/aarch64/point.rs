@@ -586,10 +586,6 @@ impl PointAssembler {
             // Set our output value
             ; fmov S(reg(out_reg)), s0
 
-            // Restore X/Y/Z values
-            ; ldp s0, s1, [sp, 0x90]
-            ; ldr s2, [sp, 0x98]
-
             // Restore registers
             ; mov x0, x20
             ; mov x1, x21
@@ -612,6 +608,7 @@ impl PointAssembler {
             ; mov x20, x0
             ; mov x21, x1
             ; mov x22, x2
+            ; mov x23, x3
 
             // Back up our state
             ; stp s16, s17, [sp, 0x50]
@@ -647,14 +644,11 @@ impl PointAssembler {
             // Set our output value
             ; fmov S(reg(out_reg)), s0
 
-            // Restore X/Y/Z values
-            ; ldp s0, s1, [sp, 0x90]
-            ; ldr s2, [sp, 0x98]
-
             // Restore registers
             ; mov x0, x20
             ; mov x1, x21
             ; mov x2, x22
+            ; mov x3, x23
         );
     }
 }

@@ -749,10 +749,6 @@ impl GradSliceAssembler {
             ; mov V(reg(out_reg)).s[2], v2.s[0]
             ; mov V(reg(out_reg)).s[3], v3.s[0]
 
-            // Restore X/Y/Z values
-            ; ldp q0, q1, [sp, 0x1d0]
-            ; ldr q2, [sp, 0x1f0]
-
             // Restore our current state
             ; mov x0, x20
             ; mov x1, x21
