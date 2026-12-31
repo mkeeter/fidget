@@ -77,14 +77,17 @@ ranging from CLI to GUI to web app.
 ## Support matrix
 At the moment, Fidget supports a limited number of platforms:
 
-| Platform                    | JIT support | CI         | Support   |
-|-----------------------------|-------------|------------|-----------|
-| `aarch64-apple-darwin`      | Yes         | ✅ Tested  | ⭐️ Tier 0 |
-| `x86_64-unknown-linux-gnu`  | Yes         | ✅ Tested  | 🥇 Tier 1 |
-| `x86_64-pc-windows-msvc`    | Yes         | ✅ Tested  | 🥈 Tier 2 |
-| `aarch64-unknown-linux-gnu` | Yes         | ⚠️  Checked | 🥇 Tier 1 |
-| `aarch64-pc-windows-msvc`   | Yes         | ⚠️  Checked | 🥉 Tier 3 |
-| `wasm32-unknown-unknown`    | No          | ⚠️  Checked | 🥇 Tier 1 |
+| Platform                    | JIT support | CI           | Support   |
+|-----------------------------|-------------|--------------|-----------|
+| `aarch64-apple-darwin`      | Yes         | ⚠️  Checked* | ⭐️ Tier 0 |
+| `x86_64-unknown-linux-gnu`  | Yes         | ✅ Tested    | 🥇 Tier 1 |
+| `x86_64-pc-windows-msvc`    | Yes         | ✅ Tested    | 🥈 Tier 2 |
+| `aarch64-unknown-linux-gnu` | Yes         | ✅ Tested    | 🥇 Tier 1 |
+| `aarch64-pc-windows-msvc`   | Yes         | ✅ Tested    | 🥈 Tier 2 |
+| `wasm32-unknown-unknown`    | No          | ⚠️  Checked  | 🥇 Tier 1 |
+
+\* `aarch64-apple-darwin` is temporarily untested in CI due to
+[a shortage of `macos-latest` runners](https://github.com/orgs/community/discussions/211885).
 
 ### Explanation of keys
 | CI         | Description                               |
