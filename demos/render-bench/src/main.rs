@@ -5,16 +5,16 @@ use env_logger::Env;
 use fidget::rhai::FromDynamic;
 use fidget::wgpu::Context as _;
 
-/// Simple test program
+/// `fidget-wgpu` performance benchmarking
 #[derive(Parser)]
 #[clap(author, version, about, long_about = None)]
 struct Args {
-    /// Save rendered frames to a file
+    /// Save rendered frames to a `frames` directory
     #[clap(long)]
     save_frames: bool,
 
     /// Number of frames to render
-    #[clap(short, default_value_t = 300)]
+    #[clap(short, default_value_t = 100)]
     n: i64,
 
     /// Image size
@@ -115,7 +115,8 @@ where
         / (args.n - 1)) as f64)
         .sqrt() as i64;
     println!(
-        "{name}: {}.{} ± {}.{} ms ({} samples)",
+        "{:<10} {}.{} ± {}.{} ms ({} samples)",
+        format!("{name}:"),
         mean_frame_time / 1000,
         mean_frame_time % 1000,
         stdev / 1000,
@@ -213,6 +214,33 @@ fn main() -> Result<()> {
         "/../../models/sponge.rhai"
     )))?;
     run_sweep(sponge_tree, world_to_model, "sponge", &args)?;
+
+    let world_to_model = |i, n| {
+        let s = 1.0 / 0.04;
+        let scale = nalgebra::Scale3::new(s, s, s);
+        let pitch = nalgebra::Rotation3::new(
+            nalgebra::Vector3::x() * 80.0 * std::f32::consts::PI / 180.0,
+        );
+        let roll = nalgebra::Rotation3::new(
+            nalgebra::Vector3::z()
+                * (360.0 * i as f32 / n as f32 + 130.0)
+                * std::f32::consts::PI
+                / 180.0,
+        );
+        let center = nalgebra::Translation3::new(0.0, 0.0, 14.0);
+        let mut camera = nalgebra::Transform3::identity();
+        *camera.matrix_mut().get_mut((3, 2)).unwrap() = 0.2; // perspective
+        center.to_homogeneous()
+            * roll.to_homogeneous()
+            * pitch.to_homogeneous()
+            * scale.to_homogeneous()
+            * camera.to_homogeneous()
+    };
+    let cabin_tree = read_script(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../models/cabin.rhai"
+    )))?;
+    run_sweep(cabin_tree, world_to_model, "cabin", &args)?;
 
     Ok(())
 }
