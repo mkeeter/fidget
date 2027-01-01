@@ -115,7 +115,7 @@ where
         / (args.n - 1)) as f64)
         .sqrt() as i64;
     println!(
-        "{:<10} {}.{} ± {}.{} ms ({} samples)",
+        "{:<10} {}.{:03} ± {}.{:03} ms ({} samples)",
         format!("{name}:"),
         mean_frame_time / 1000,
         mean_frame_time % 1000,
