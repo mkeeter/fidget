@@ -67,7 +67,6 @@ fn merge_up(global_id: vec2u) {
     } else {
         var all_present = true;
         var new_zmin = 0xFFFFFFFu;
-        let corner = global_id.xy;
         for (var i=0u; i < 4u && all_present; i++) {
             for (var j=0u; j < 4u && all_present; j++) {
                 let pos = global_id.xy * 4 + vec2u(i, j);
