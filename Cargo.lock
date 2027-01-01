@@ -1660,6 +1660,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "fidget-render-bench"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "env_logger",
+ "fidget",
+ "image",
+ "log",
+ "nalgebra",
+ "pollster",
+ "rhai",
+ "workspace-hack",
+]
+
+[[package]]
 name = "fidget-rhai"
 version = "0.6.0"
 dependencies = [
