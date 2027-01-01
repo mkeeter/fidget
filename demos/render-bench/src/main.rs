@@ -15,47 +15,21 @@ struct Args {
 
 ////////////////////////////////////////////////////////////////////////////////
 
-fn main() -> Result<()> {
-    env_logger::Builder::from_env(Env::default().default_filter_or("info"))
-        .init();
-
-    let args = Args::parse();
-    if args.save_frames {
-        std::fs::DirBuilder::new()
-            .recursive(true)
-            .create("frames")?;
-    }
-
-    let scale = 0.7;
-    let pitch = 60.0;
-    let center = [0.0; 3];
-
-    let s = 1.0 / scale;
-    let scale = nalgebra::Scale3::new(s, s, s);
-    let pitch = nalgebra::Rotation3::new(
-        nalgebra::Vector3::x() * pitch * std::f32::consts::PI / 180.0,
-    );
-    let center =
-        nalgebra::Translation3::new(-center[0], -center[1], -center[2]);
-
-    let mut camera = nalgebra::Transform3::identity();
-    *camera.matrix_mut().get_mut((3, 2)).unwrap() = 0.3;
-
-    let tree = fidget::context::Tree::from_text(
-        include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../models/colonnade.vm"
-        ))
-        .as_slice(),
-    )?;
-    let shape = fidget::vm::VmShape::from_tree(&tree);
-
+fn run_sweep<F>(
+    tree: fidget::context::Tree,
+    mat: F,
+    name: &'static str,
+    image_size: fidget::render::VoxelSize,
+    save_frames: bool,
+) -> Result<()>
+where
+    F: Fn(i64, i64) -> nalgebra::Matrix4<f32>,
+{
     let gpu = pollster::block_on(fidget::wgpu::Gpu::init())?;
+    let vm_shape = fidget::vm::VmShape::from_tree(&tree);
+    let shape = gpu.build_render_shape(&vm_shape)?;
 
     let ctx = fidget::wgpu::voxel::render::Context::new(&gpu);
-    let image_size = 1024.into();
-    let shape = gpu.build_render_shape(&shape)?;
-
     let mut workspace = ctx.workspace();
     let mut buffers = ctx.buffers(image_size)?;
 
@@ -75,16 +49,7 @@ fn main() -> Result<()> {
     let mut times = vec![];
     const N: i64 = 300;
     for i in 0..=N {
-        let roll = nalgebra::Rotation3::new(
-            nalgebra::Vector3::z() * i as f32 / N as f32
-                * std::f32::consts::PI
-                * 2.0,
-        );
-        let world_to_model = center.to_homogeneous()
-            * roll.to_homogeneous()
-            * pitch.to_homogeneous()
-            * scale.to_homogeneous()
-            * camera.to_homogeneous();
+        let world_to_model = mat(i, N);
         let cfg = fidget::wgpu::voxel::render::Settings {
             world_to_model,
             ..Default::default()
@@ -118,9 +83,9 @@ fn main() -> Result<()> {
             times.push(elapsed);
         }
 
-        if args.save_frames {
+        if save_frames {
             image::save_buffer(
-                format!("frames/colonnade_{i:03}.png"),
+                format!("frames/{name}_{i:03}.png"),
                 image.as_bytes(),
                 image.width().try_into().unwrap(),
                 image.height().try_into().unwrap(),
@@ -141,12 +106,59 @@ fn main() -> Result<()> {
         / (N - 1)) as f64)
         .sqrt() as i64;
     println!(
-        "colonnade: {}.{} ± {}.{} ms ({N} samples)",
+        "{name}: {}.{} ± {}.{} ms ({N} samples)",
         mean_frame_time / 1000,
         mean_frame_time % 1000,
         stdev / 1000,
         stdev % 1000,
     );
+    Ok(())
+}
+
+fn main() -> Result<()> {
+    env_logger::Builder::from_env(Env::default().default_filter_or("info"))
+        .init();
+
+    let args = Args::parse();
+    if args.save_frames {
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .create("frames")?;
+    }
+
+    let world_to_model = |i, n| {
+        let s = 1.0 / 0.7;
+        let scale = nalgebra::Scale3::new(s, s, s);
+        let roll = nalgebra::Rotation3::new(
+            nalgebra::Vector3::z() * i as f32 / n as f32
+                * std::f32::consts::PI
+                * 2.0,
+        );
+        let pitch = nalgebra::Rotation3::new(
+            nalgebra::Vector3::x() * 60.0 * std::f32::consts::PI / 180.0,
+        );
+        let mut camera = nalgebra::Transform3::identity();
+        *camera.matrix_mut().get_mut((3, 2)).unwrap() = 0.3; // perspective
+        roll.to_homogeneous()
+            * pitch.to_homogeneous()
+            * scale.to_homogeneous()
+            * camera.to_homogeneous()
+    };
+
+    let tree = fidget::context::Tree::from_text(
+        include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../models/colonnade.vm"
+        ))
+        .as_slice(),
+    )?;
+    run_sweep(
+        tree,
+        world_to_model,
+        "colonnade",
+        1024.into(),
+        args.save_frames,
+    )?;
 
     Ok(())
 }
