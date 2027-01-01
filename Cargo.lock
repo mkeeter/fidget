@@ -1671,6 +1671,7 @@ dependencies = [
  "log",
  "nalgebra",
  "pollster",
+ "rhai",
  "workspace-hack",
 ]
 

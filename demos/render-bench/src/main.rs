@@ -1,7 +1,8 @@
-use anyhow::Result;
+use anyhow::{Result, bail};
 use clap::Parser;
 use env_logger::Env;
 
+use fidget::rhai::FromDynamic;
 use fidget::wgpu::Context as _;
 
 /// Simple test program
@@ -11,6 +12,14 @@ struct Args {
     /// Save rendered frames to a file
     #[clap(long)]
     save_frames: bool,
+
+    /// Number of frames to render
+    #[clap(short, default_value_t = 300)]
+    n: i64,
+
+    /// Image size
+    #[clap(short, default_value_t = 1024)]
+    image_size: u32,
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -19,12 +28,13 @@ fn run_sweep<F>(
     tree: fidget::context::Tree,
     mat: F,
     name: &'static str,
-    image_size: fidget::render::VoxelSize,
-    save_frames: bool,
+    args: &Args,
 ) -> Result<()>
 where
     F: Fn(i64, i64) -> nalgebra::Matrix4<f32>,
 {
+    let image_size = args.image_size.into();
+
     let gpu = pollster::block_on(fidget::wgpu::Gpu::init())?;
     let vm_shape = fidget::vm::VmShape::from_tree(&tree);
     let shape = gpu.build_render_shape(&vm_shape)?;
@@ -47,9 +57,8 @@ where
     let mut out = gpu.read_buffer_for(shade_buf.output());
 
     let mut times = vec![];
-    const N: i64 = 300;
-    for i in 0..=N {
-        let world_to_model = mat(i, N);
+    for i in 0..=args.n {
+        let world_to_model = mat(i, args.n);
         let cfg = fidget::wgpu::voxel::render::Settings {
             world_to_model,
             ..Default::default()
@@ -83,7 +92,7 @@ where
             times.push(elapsed);
         }
 
-        if save_frames {
+        if args.save_frames {
             image::save_buffer(
                 format!("frames/{name}_{i:03}.png"),
                 image.as_bytes(),
@@ -98,21 +107,48 @@ where
         .iter()
         .map(|t| i64::try_from(t.as_micros()).expect("time overflowed i64"))
         .collect::<Vec<i64>>();
-    let mean_frame_time = times_micros.iter().sum::<i64>() / N;
+    let mean_frame_time = times_micros.iter().sum::<i64>() / args.n;
     let stdev = ((times_micros
         .iter()
         .map(|t| (mean_frame_time - *t).pow(2))
         .sum::<i64>()
-        / (N - 1)) as f64)
+        / (args.n - 1)) as f64)
         .sqrt() as i64;
     println!(
-        "{name}: {}.{} ± {}.{} ms ({N} samples)",
+        "{name}: {}.{} ± {}.{} ms ({} samples)",
         mean_frame_time / 1000,
         mean_frame_time % 1000,
         stdev / 1000,
         stdev % 1000,
+        args.n
     );
     Ok(())
+}
+
+fn read_script(script: &str) -> Result<fidget::context::Tree> {
+    let mut engine = fidget::rhai::engine();
+    let out = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let out_ = out.clone();
+    engine.register_fn(
+        "draw",
+        move |ctx: rhai::NativeCallContext,
+              d: rhai::Dynamic|
+              -> Result<(), Box<rhai::EvalAltResult>> {
+            let t = fidget::context::Tree::from_dynamic(&ctx, d, None)?;
+            let mut out = out_.lock().unwrap();
+            if out.is_some() {
+                return Err("can only draw one shape".into());
+            }
+            *out = Some(t);
+            Ok(())
+        },
+    );
+    engine.run(script)?;
+    if let Some(tree) = out.lock().unwrap().take() {
+        Ok(tree)
+    } else {
+        bail!("script must include a draw(tree) call");
+    }
 }
 
 fn main() -> Result<()> {
@@ -145,20 +181,38 @@ fn main() -> Result<()> {
             * camera.to_homogeneous()
     };
 
-    let tree = fidget::context::Tree::from_text(
+    let colonnade_tree = fidget::context::Tree::from_text(
         include_bytes!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../models/colonnade.vm"
         ))
         .as_slice(),
     )?;
-    run_sweep(
-        tree,
-        world_to_model,
-        "colonnade",
-        1024.into(),
-        args.save_frames,
-    )?;
+    run_sweep(colonnade_tree, world_to_model, "colonnade", &args)?;
+
+    let world_to_model = |i, n| {
+        let s = 1.0 / 0.75;
+        let scale = nalgebra::Scale3::new(s, s, s);
+        let pitch = nalgebra::Rotation3::new(
+            nalgebra::Vector3::x() * -25.0 * std::f32::consts::PI / 180.0,
+        );
+        let yaw = nalgebra::Rotation3::new(
+            nalgebra::Vector3::y() * i as f32 / n as f32
+                * std::f32::consts::PI
+                * 2.0,
+        );
+        let mut camera = nalgebra::Transform3::identity();
+        *camera.matrix_mut().get_mut((3, 2)).unwrap() = 0.3; // perspective
+        yaw.to_homogeneous()
+            * pitch.to_homogeneous()
+            * scale.to_homogeneous()
+            * camera.to_homogeneous()
+    };
+    let sponge_tree = read_script(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../models/sponge.rhai"
+    )))?;
+    run_sweep(sponge_tree, world_to_model, "sponge", &args)?;
 
     Ok(())
 }

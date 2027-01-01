@@ -12,6 +12,7 @@ image.workspace = true
 log.workspace = true
 nalgebra.workspace = true
 pollster.workspace = true
+rhai.workspace = true
 
 fidget = { workspace = true, default-features = true }
 workspace-hack.workspace = true
